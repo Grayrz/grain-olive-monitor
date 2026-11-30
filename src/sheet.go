@@ -387,3 +387,102 @@ func euMemberPrices(cfg *Config, force bool) (map[string][]Point, error) {
 	}
 	return out, nil
 }
+
+// ---------------------------------------------------------------------------
+// 橄榄油（欧盟委员会周度价格表）
+// Data 页是长表：MemberState | 代码 | Product | Category | ReferenceFrom |
+// ReferenceTo | Price | Market | Prod …
+// Price 原单位 EUR/100kg，这里统一折成 EUR/kg（行业习惯报 3.11 而不是 311）
+// ---------------------------------------------------------------------------
+
+func olivePrices(cfg *Config, force bool) (map[string][]Point, error) {
+	p := filepath.Join(cacheDir, "olive_prices.xlsx")
+	if force || !cacheFresh(p, cfg.Cache.RefreshDays) {
+		logf("更新欧盟橄榄油周度价格表（约 3MB，官网限速，可能要 1-3 分钟）…")
+		tmp := p + ".tmp"
+		var lastErr error
+		for attempt := 1; attempt <= 2; attempt++ {
+			os.Remove(tmp)
+			if err := download(cfg.Cache.OliveXlsx, tmp, 500000); err != nil {
+				lastErr = err
+			} else if zipOK(tmp) {
+				// xlsx 本质是 zip，复用同一个完整性校验，防半截文件覆盖好数据
+				if err := os.Rename(tmp, p); err == nil {
+					lastErr = nil
+					break
+				}
+			} else {
+				lastErr = fmt.Errorf("下载的数据文件不完整")
+			}
+			if lastErr != nil {
+				logf("  第 %d 次下载不完整，重试…", attempt)
+			}
+		}
+		if lastErr != nil {
+			os.Remove(tmp)
+			if !zipOK(p) {
+				return nil, fmt.Errorf("橄榄油价格表下载失败: %v", lastErr)
+			}
+			logf("  沿用上次完好的价格表继续")
+		}
+	}
+
+	rows, err := readXlsxSheet(p, "Data")
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) < 10 {
+		return nil, fmt.Errorf("橄榄油价格表内容异常（仅 %d 行）", len(rows))
+	}
+	idx := map[string]int{}
+	for i, h := range rows[0] {
+		idx[strings.TrimSpace(h)] = i
+	}
+	ci, ok1 := idx["Member State"]
+	pi, ok2 := idx["Price"]
+	mi, ok3 := idx["Market"]
+	di, ok4 := idx["ReferenceFrom"]
+	fi, ok5 := idx["Prod"]
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
+		return nil, fmt.Errorf("价格表字段不符（缺 Member State/Price/Market/ReferenceFrom/Prod）")
+	}
+	cell := func(r []string, i int) string {
+		if i < len(r) {
+			return strings.TrimSpace(r[i])
+		}
+		return ""
+	}
+
+	out := map[string][]Point{}
+	for _, r := range rows[1:] {
+		if len(r) == 0 {
+			continue
+		}
+		raw := strings.ReplaceAll(cell(r, pi), ",", ".")
+		if raw == "" {
+			continue
+		}
+		v, err := strconv.ParseFloat(raw, 64)
+		if err != nil || v <= 0 {
+			continue
+		}
+		d := cell(r, di)
+		if len(d) > 10 {
+			d = d[:10]
+		}
+		if len(d) != 10 || d[4] != '-' {
+			if serial, e2 := strconv.ParseFloat(d, 64); e2 == nil {
+				d = excelDate(serial)
+			}
+		}
+		if len(d) != 10 {
+			continue
+		}
+		k := cell(r, ci) + "|" + cell(r, mi) + "|" + cell(r, fi)
+		out[k] = append(out[k], Point{d, v / 100.0})
+	}
+	for k := range out {
+		sort.Slice(out[k], func(a, b int) bool { return out[k][a].Date < out[k][b].Date })
+	}
+	return out, nil
+}
