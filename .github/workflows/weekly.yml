@@ -1,11 +1,18 @@
 name: 小麦价格周更
 
 # 每周一自动跑：抓价 → 网页截图存档 → 刷新看板 → 发布 Pages → 09:00 发邮件
-# cron 一律用 UTC。这里 00:30 UTC = 08:30 北京，留 30 分钟给采集，
+# cron 一律用 UTC。00:30 UTC = 08:30 北京，留 30 分钟给采集，
 # 采集完再等到 09:00 整发信，收件时间才是稳的。
+#
+# 为什么有两档：
+#   GitHub 的定时任务在负载高时会被延迟甚至直接丢弃（官方文档明确写了），
+#   而且只排一档的话，丢一次就是整整一周没消息。
+#   第二档 03:30 UTC（11:30 北京）是补偿：如果主档已经发过信，
+#   tools/mail.py 会读到 data/.mail-sent 直接跳过，不会重复打扰。
 on:
   schedule:
-    - cron: "30 0 * * 1"
+    - cron: "30 0 * * 1" # 主档：北京周一 08:30 触发，09:00 发信
+    - cron: "30 3 * * 1" # 补偿：北京周一 11:30，仅在主档没发成功时补发
   workflow_dispatch: # 想立刻跑一次，在 Actions 页面点 Run workflow
 
 permissions:
@@ -114,3 +121,22 @@ jobs:
           RUN_STATUS: ${{ needs.update.result }}
           SITE_URL: ${{ needs.deploy.outputs.page_url || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
         run: python3 tools/mail.py
+
+      # 把"今天已发信"记进仓库，补偿档靠它去重
+      - name: 记录发信日期
+        run: |
+          if [ ! -f data/.mail-sent ]; then
+            echo "本次没有发信，不记录"
+            exit 0
+          fi
+          TODAY=$(TZ=Asia/Shanghai date +%F)
+          if [ "$(cat data/.mail-sent)" != "$TODAY" ]; then
+            echo "标记不是今天（$(cat data/.mail-sent)），跳过"
+            exit 0
+          fi
+          git config user.name  "wheat-bot"
+          git config user.email "wheat-bot@users.noreply.github.com"
+          git add data/.mail-sent
+          git commit -m "记录发信日期 $TODAY" || exit 0
+          git pull --rebase --autostash || true
+          git push || echo "推送失败（不影响邮件已发出的事实）"
