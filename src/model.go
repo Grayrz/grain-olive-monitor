@@ -17,6 +17,7 @@ type Config struct {
 	Cache struct {
 		WorldXlsx   string `json:"world_xlsx"`
 		EuMsZip     string `json:"eu_ms_zip"`
+		OliveXlsx   string `json:"olive_xlsx"`
 		RefreshDays int    `json:"refresh_days"`
 	} `json:"cache"`
 	Sources []Source `json:"sources"`
@@ -48,7 +49,12 @@ type Source struct {
 	ShotSlug    string `json:"shot_slug"`
 	ShotLabel   string `json:"shot_label"`
 	ShotWait    int    `json:"shot_wait"`
+	Commodity   string `json:"commodity"` // wheat / olive，空视为 wheat
+	Formula     string `json:"formula"`   // 派生序列，如 "a - b"
 }
+
+// IsOlive 是否橄榄油板块
+func (s Source) IsOlive() bool { return s.Commodity == "olive" }
 
 func loadConfig() (*Config, error) {
 	b, err := os.ReadFile(cfgPath)
@@ -207,6 +213,11 @@ func toUSD(price, currency, unit string, fx map[string]float64) string {
 	case "EUR/t", "USD/t", "TRY/t":
 		if r, ok := fx[currency]; ok {
 			return strconv.FormatFloat(p*r, 'f', 2, 64)
+		}
+	case "EUR/kg", "USD/kg":
+		// 橄榄油按 €/kg 报，横向比较统一折成每吨
+		if r, ok := fx[currency]; ok {
+			return strconv.FormatFloat(p*1000*r, 'f', 2, 64)
 		}
 	}
 	return ""
