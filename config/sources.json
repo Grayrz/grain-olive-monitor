@@ -1,5 +1,5 @@
 {
-  "_说明": "数据源配置。增删品种只改这里，不用动代码。kind 可选：cnbc(期货实时) / eu_world(欧盟世界价周报) / eu_ms(欧盟成员国现货周报) / page(仅截图人工核对) / manual(手工录入)",
+  "_说明": "数据源配置。增删品种只改这里，不用动代码。kind 可选：cnbc(期货实时) / eu_world(欧盟世界谷物价周报) / eu_ms(欧盟成员国谷物现货周报) / eu_olive(欧盟橄榄油周度价格表) / derived(两序列相减) / page(仅截图人工核对) / manual(手工录入)",
   "fx": {
     "url": "https://open.er-api.com/v6/latest/USD",
     "note": "免费汇率，把所有报价折算成 USD/吨 做横向对比"
@@ -7,7 +7,8 @@
   "cache": {
     "world_xlsx": "https://circabc.europa.eu/sd/a/bc2f8af9-c12b-41ee-b3a6-231457a0e52d/cereals-world-prices.xlsx",
     "eu_ms_zip": "https://agridata.ec.europa.eu/Qlik_Downloads/Cereals%20Prices.zip",
-    "refresh_days": 7
+    "refresh_days": 7,
+    "olive_xlsx": "https://agriculture.ec.europa.eu/document/download/159086d1-4f6a-4c56-97d2-30c57ad867a3_en?filename=olive-oil-market-prices_en.xlsx"
   },
   "sources": [
     {
@@ -169,6 +170,146 @@
       "shot_label": "Euronext MATIF 制粉小麦",
       "shot_url": "https://live.euronext.com/en/product/commodities-futures/EBM-DPAR",
       "shot_wait": 8000
+    },
+    {
+      "key": "olive_es_jaen_evo",
+      "name": "西班牙 哈恩 特级初榨 (EVOO)",
+      "short": "西班牙 EVOO",
+      "market": "西班牙 · 哈恩 Jaén",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "eu_olive",
+      "memberState": "ES",
+      "marketName": "Jaén",
+      "productGroup": "Extra virgin olive oil",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "benchmark",
+      "enabled": true
+    },
+    {
+      "key": "olive_es_nat_evo",
+      "name": "西班牙 全国均价 特级初榨",
+      "short": "西班牙均价",
+      "market": "西班牙 · 全国",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "eu_olive",
+      "memberState": "ES",
+      "marketName": "National",
+      "productGroup": "Extra virgin olive oil",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "crosscheck",
+      "enabled": true
+    },
+    {
+      "key": "olive_it_nat_evo",
+      "name": "意大利 全国均价 特级初榨",
+      "short": "意大利均价",
+      "market": "意大利 · 全国",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "eu_olive",
+      "memberState": "IT",
+      "marketName": "National",
+      "productGroup": "Extra virgin olive oil",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "benchmark",
+      "enabled": true
+    },
+    {
+      "key": "olive_it_bari_evo",
+      "name": "意大利 巴里 特级初榨",
+      "short": "意大利 Bari",
+      "market": "意大利 · 巴里 Bari",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "eu_olive",
+      "memberState": "IT",
+      "marketName": "Bari",
+      "productGroup": "Extra virgin olive oil",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "benchmark",
+      "enabled": true
+    },
+    {
+      "key": "olive_el_nat_evo",
+      "name": "希腊 全国均价 特级初榨",
+      "short": "希腊均价",
+      "market": "希腊 · 全国",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "eu_olive",
+      "memberState": "EL",
+      "marketName": "National",
+      "productGroup": "Extra virgin olive oil",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "benchmark",
+      "enabled": true
+    },
+    {
+      "key": "olive_pt_nat_evo",
+      "name": "葡萄牙 全国均价 特级初榨",
+      "short": "葡萄牙均价",
+      "market": "葡萄牙 · 全国",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "eu_olive",
+      "memberState": "PT",
+      "marketName": "National",
+      "productGroup": "Extra virgin olive oil",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "crosscheck",
+      "enabled": true
+    },
+    {
+      "key": "olive_es_jaen_lamp",
+      "name": "西班牙 哈恩 灯油 (Lampante)",
+      "short": "西班牙 灯油",
+      "market": "西班牙 · 哈恩 Jaén",
+      "grade": "lamp",
+      "commodity": "olive",
+      "kind": "eu_olive",
+      "memberState": "ES",
+      "marketName": "Jaén",
+      "productGroup": "Lampante olive oil",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "crosscheck",
+      "enabled": true
+    },
+    {
+      "key": "olive_es_gap",
+      "name": "西班牙 EVOO − 灯油 价差",
+      "short": "西 EVOO−灯油",
+      "market": "西班牙 · 哈恩同市场",
+      "grade": "spread",
+      "commodity": "olive",
+      "kind": "derived",
+      "formula": "olive_es_jaen_evo - olive_es_jaen_lamp",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "spread",
+      "enabled": true
+    },
+    {
+      "key": "olive_it_es_gap",
+      "name": "意大利 − 西班牙 价差",
+      "short": "意西价差",
+      "market": "全国均价对比",
+      "grade": "spread",
+      "commodity": "olive",
+      "kind": "derived",
+      "formula": "olive_it_nat_evo - olive_es_nat_evo",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "spread",
+      "enabled": true
     }
   ],
   "downloads": [
