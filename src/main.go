@@ -22,7 +22,8 @@ func cmdDaily(cfg *Config, day string, noShot, refresh, doOpen bool) {
 	rows := loadRows()
 	var world map[string][]Point
 	var ms map[string][]Point
-	var worldErr, msErr error
+	var olive map[string][]Point
+	var worldErr, msErr, oliveErr error
 
 	logf("=== 开始采集 %s ===", day)
 	for _, src := range cfg.Sources {
@@ -82,6 +83,23 @@ func cmdDaily(cfg *Config, day string, noShot, refresh, doOpen bool) {
 			last := ser[len(ser)-1]
 			rec = newRec(src, last.Date, strconv.FormatFloat(last.Price, 'f', 2, 64),
 				fx, "ok", "欧盟官方现货周报 · 报价周 "+last.Date)
+
+		case "eu_olive":
+			if olive == nil && oliveErr == nil {
+				olive, oliveErr = olivePrices(cfg, refresh)
+			}
+			if oliveErr != nil {
+				fail(oliveErr)
+				continue
+			}
+			ser := olive[src.MemberState+"|"+src.MarketName+"|"+src.ProductGrp]
+			if len(ser) == 0 {
+				fail(fmt.Errorf("无该市场报价：%s/%s/%s", src.MemberState, src.MarketName, src.ProductGrp))
+				continue
+			}
+			last := ser[len(ser)-1]
+			rec = newRec(src, last.Date, strconv.FormatFloat(last.Price, 'f', 2, 64),
+				fx, "ok", "欧盟橄榄油周报 · 报价周 "+last.Date)
 
 		case "page":
 			rec = newRec(src, day, "", fx, "need_review", "页面需人工核对，见当日截图")
@@ -240,11 +258,12 @@ func cmdBackfill(cfg *Config, period string, refresh bool) {
 	rows := loadRows()
 	var world map[string][]Point
 	var ms map[string][]Point
-	var worldErr, msErr error
+	var olive map[string][]Point
+	var worldErr, msErr, oliveErr error
 	n := 0
 	logf("=== 回补历史数据 ===")
 	for _, src := range cfg.Sources {
-		if !src.Enabled || src.Kind == "manual" || src.Kind == "page" {
+		if !src.Enabled || src.Kind == "manual" || src.Kind == "page" || src.Kind == "derived" {
 			continue
 		}
 		var ser []Point
@@ -274,6 +293,15 @@ func cmdBackfill(cfg *Config, period string, refresh bool) {
 				continue
 			}
 			ser = ms[src.MemberState+"|"+src.ProductGrp+"|"+src.MarketName]
+		case "eu_olive":
+			if olive == nil && oliveErr == nil {
+				olive, oliveErr = olivePrices(cfg, refresh)
+			}
+			if oliveErr != nil {
+				logf("回补失败 %s: %v", src.Key, oliveErr)
+				continue
+			}
+			ser = olive[src.MemberState+"|"+src.MarketName+"|"+src.ProductGrp]
 		}
 		if len(ser) == 0 {
 			logf("回补 %-16s 无数据", src.Key)
@@ -393,10 +421,10 @@ func menu(cfg *Config) {
 	for {
 		pf("\n")
 		p("==========================================================")
-		p("            小麦价格监控 · 美国 / 欧洲 / 土耳其")
+		p("        小麦 & 橄榄油价格监控 · 美国 / 欧洲 / 土耳其")
 		p("==========================================================")
 		p("   [1] 更新今日数据（抓价 + 截图 + 刷新看板）")
-		p("   [2] 手动录入价格（土耳其 TMO 等政策价）")
+		p("   [2] 手动录入价格（土耳其 TMO、突尼斯橄榄油等）")
 		p("   [3] 回补历史数据（首次使用或换电脑后跑一次）")
 		p("   [4] 只重建看板（不联网）")
 		p("   [0] 退出")
