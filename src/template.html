@@ -28,6 +28,16 @@
   .kpi .chg{font-size:12px}
   .up{color:var(--up)} .down{color:var(--down)}
   .chartcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px 6px;margin-bottom:14px}
+  /* 板块分隔：小麦 / 橄榄油 */
+  .sec{display:flex;align-items:baseline;gap:9px;margin:16px 0 9px;padding-left:9px;
+       border-left:3px solid var(--brand)}
+  .sec b{font-size:15px;font-weight:600;letter-spacing:.2px}
+  .sec em{font-style:normal;font-size:11.5px;color:var(--sub)}
+  .sec:first-of-type{margin-top:6px}
+  /* 报价表里的分组行 */
+  tr.grp td{background:#f7f9fb;color:var(--sub);font-size:11.5px;letter-spacing:.3px;
+            padding:7px 6px;border-bottom:1px solid var(--line)}
+  .pill.blue{background:#e8f0f7;color:#1f4e79}
   .charthead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px}
   .charthead h2{margin:0;font-size:15px;font-weight:600}
   .charthead .tag{font-size:11px;color:var(--sub);background:#f1f3f6;padding:2px 8px;border-radius:20px}
@@ -87,8 +97,9 @@
     /* 打印走的是文档快照，脚本里 resize() 常常来不及生效（实测被丢弃）。
        这里用 zoom 把整版按纸宽等比缩放：画布、表格、卡片一起缩，
        既不会右切边，也不会像 width:100% 那样把画布压扁。 */
-    body{zoom:.78}
-    .chart{height:340px}
+    /* 6 张图要装进 A4 横向：一页两张，缩放 .76、图高 300 正好 */
+    body{zoom:.76}
+    .chart{height:300px}
     table{font-size:10.5px}
     th,td{padding:5px 5px}
     tr{break-inside:avoid}
@@ -106,8 +117,8 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>小麦价格监控看板
-      <small>美国 · 欧洲 · 土耳其 ｜ 软麦 &amp; 杜兰麦 ｜ 统一折算 USD/吨</small>
+    <h1>小麦 &amp; 橄榄油价格监控
+      <small>软麦 · 杜兰麦 · 特级初榨橄榄油 ｜ 美国 / 欧洲 / 土耳其 ｜ 谷物折 USD/吨，橄榄油按 €/kg</small>
     </h1>
     <div class="stamp">
       数据区间 __D0__ → __D1__<br>
@@ -117,6 +128,8 @@
   </header>
 
   <div class="grid kpi" id="kpi"></div>
+
+  <div class="sec"><b>小麦</b><em>软麦与杜兰麦 · 期货、FOB 与产地现货 · 统一折算 USD/吨</em></div>
 
   <div class="chartcard">
     <div class="charthead">
@@ -178,8 +191,45 @@
     </div>
   </div>
 
+  <div class="sec"><b>橄榄油</b><em>欧盟委员会官方周度价格 · 特级初榨 (EVOO) · €/kg</em></div>
+
+  <div class="chartcard">
+    <div class="charthead">
+      <h2>特级初榨橄榄油走势 <span class="tag">€/kg · 产地出厂价，不含运费与关税</span></h2>
+      <div class="btns" data-chart="olive">
+        <button data-r="90">90天</button><button data-r="365" class="on">1年</button>
+        <button data-r="1095">3年</button><button data-r="0">全部</button>
+      </div>
+    </div>
+    <div class="chart" id="c_olive"></div>
+    <div class="note" style="margin:2px 4px 10px">
+      <b>怎么读：</b>西班牙哈恩是国际定价基准，意大利常年溢价（品质与品牌溢价，正常年份 €0.8–1.5/kg）。
+      两条线靠拢＝意大利在补跌、过剩压力传导到位；价差扩大＝意大利供给仍紧，采购可优先看西班牙。
+      <br><b>为什么看 €/kg 不看美元：</b>产地报价本身就是欧元，折美元会把汇率波动混进价格信号里；
+      要算到岸成本时再看表格里的"折美元"列。
+    </div>
+  </div>
+
+  <div class="chartcard">
+    <div class="charthead">
+      <h2>橄榄油价差 <span class="tag">€/kg · 两个判断"该不该买"的核心指标</span></h2>
+      <div class="btns" data-chart="gap">
+        <button data-r="90">90天</button><button data-r="365" class="on">1年</button>
+        <button data-r="1095">3年</button><button data-r="0">全部</button>
+      </div>
+    </div>
+    <div class="chart" id="c_gap"></div>
+    <div class="note" style="margin:2px 4px 10px">
+      <b>① 西班牙 EVOO − 灯油（红线）：</b>同为哈恩出厂价，扣掉了汇率、运费、产地差异，剩下的纯粹是"精炼品质溢价"。
+      价差窄＝好油不紧缺、买方市场，可以压价；价差拉开＝优质油先被抢，灯油滞销，通常出现在减产年。
+      <br><b>② 意大利 − 西班牙（蓝线）：</b>产地选择依据。价差收敛到 €1 以内时，意大利油开始有性价比；
+      超过 €1.6 说明意大利供给紧张，要么改从西班牙采购，要么接受溢价锁定意大利产地。
+      <br>两条虚线是各自的历史中位数，偏离越远回归压力越大。
+    </div>
+  </div>
+
   <div class="card" style="margin-bottom:14px">
-    <div class="charthead"><h2>最新报价速览</h2><span class="tag">涨跌对比上一期数据</span></div>
+    <div class="charthead"><h2>最新报价速览</h2><span class="tag">涨跌对比上一期数据 · 小麦折 USD/吨，橄榄油按 €/kg</span></div>
     <table>
       <thead><tr>
         <th style="width:26%">品种 / 来源</th>
@@ -203,6 +253,10 @@ __TABLE__
       <b>数据说明：</b>CBOT 为美国软红冬麦期货（美分/蒲式耳，折美元/吨）；MATIF 为巴黎制粉小麦期货（欧元/吨）；
       博洛尼亚为意大利商品交易所一等品现货周报（欧元/吨）；TMO 为土耳其国家粮食局年度政策收购价（里拉/吨）。
       所有价格按当日汇率折算为 USD/吨 便于横向比较，实际成交以原币种报价为准。
+      <br><b>橄榄油：</b>数据来自欧盟委员会 DG AGRI 周度价格表（olive-oil-market-prices），成员国官方报送的产地出厂价，
+      €/kg，每周四更新，最新一周通常滞后 3–7 天。西班牙哈恩是国际定价基准；意大利常年溢价，反映品质与品牌；
+      希腊、葡萄牙用于横向比价。表内"折美元"仅作横向比较，采购谈判请以 €/kg 为准——产地报价本身就是欧元，
+      折美元会把汇率波动混进价格信号。中国进口 HS 1509 最惠国税率 10%、增值税 9%，另需自动进口许可证。
       <br><b>两个读图陷阱：</b>① CBOT 报的是最近交割月合约，每两三个月换月一次，换月当天曲线会跳一下，
       那不是涨跌，是不同月份合约的价差（本页 2026-11 已从 12 月合约切到 2027 年 3 月合约）；
       ② 新港杜兰麦一年只报几次价，图上是几个孤立观测点加虚线连接，不能当连续行情看。
@@ -221,7 +275,8 @@ const SHOTS = __SHOTS__;
 
 const COLOR = {};
 const PALETTE = ["#1f4e79","#c8a45c","#2e8b57","#b5462f","#6a4c93","#0f7b8a","#8a6d3b"];
-D.soft.concat(D.durum).forEach((k,i)=>{ COLOR[k]=PALETTE[i%PALETTE.length]; });
+D.olive = D.olive || []; D.oliveGap = D.oliveGap || [];
+D.soft.concat(D.durum, D.olive, D.oliveGap).forEach((k,i)=>{ COLOR[k]=PALETTE[i%PALETTE.length]; });
 
 function fmt(v,d){ return (v==null||isNaN(v))?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d}); }
 function curSym(c){ return D.cur[c]||""; }
@@ -229,23 +284,34 @@ function curSym(c){ return D.cur[c]||""; }
 /* ---------- KPI ---------- */
 function kpi(){
   const box=document.getElementById("kpi");
-  const picks=D.soft.concat(D.durum).filter(k=>D.meta[k].role==="benchmark");
-  const list=(picks.length?picks:D.soft.concat(D.durum)).slice(0,4);
+  let list=D.kpiKeys||[];
+  if(!list.length){
+    const picks=D.soft.concat(D.durum).filter(k=>D.meta[k].role==="benchmark");
+    list=(picks.length?picks:D.soft.concat(D.durum)).slice(0,4);
+  }
   box.innerHTML=list.map(k=>{
-    const s=D.series[k]; const i=s.dates.length-1;
+    const s=D.series[k]; if(!s) return "";
+    const i=s.dates.length-1;
     if(i<0) return "";
     const v=s.usd[i], p=s.native[i], prev=i>0?s.native[i-1]:null;
-    const chg=(prev!=null)?(p-prev):null, pct=(chg!=null&&prev)?(chg/prev*100):null;
+    const chg=(prev!=null)?(p-prev):null, pct=(chg!=null&&prev&&prev!==0)?(chg/prev*100):null;
     const cls=chg>0?"up":(chg<0?"down":"");
     const sgn=chg>0?"+":"";
+    // 橄榄油按 €/kg 主显示（行业习惯），折美元放到副行；价差没有折美元概念
+    const olive=D.meta[k].comm==="olive";
+    const mainTxt=olive?fmt(p,2):fmt(v,0);
+    const unitTxt=olive?D.meta[k].unit:"USD/吨";
+    let sub;
+    if(olive) sub = (v!=null ? `折 ${fmt(v,0)} USD/吨` : "价差指标 · 不折汇率");
+    else sub = `原价 ${curSym(D.meta[k].currency)}${fmt(p,2)}`;
     return `<div class="card">
       <div class="lbl">${D.meta[k].name}</div>
-      <div class="val">${fmt(v,0)}<span>USD/吨</span></div>
+      <div class="val">${mainTxt}<span>${unitTxt}</span></div>
       <div class="chg">
         <span class="${cls}">${chg!=null?sgn+fmt(chg,2):"—"} ${D.meta[k].unit}</span>
         <span class="${cls}">${pct!=null?sgn+pct.toFixed(2)+"%":""}</span>
       </div>
-      <div class="lbl" style="margin-top:4px">${s.dates[i]} · 原价 ${curSym(D.meta[k].currency)}${fmt(p,2)}</div>
+      <div class="lbl" style="margin-top:4px">${s.dates[i]} · ${sub}</div>
     </div>`;
   }).join("");
 }
@@ -606,15 +672,171 @@ function makeRatioChart(rangeDays){
   return ch;
 }
 
+/* 橄榄油价格图：用原币 €/kg 画。折美元会把汇率波动混进价格信号里，
+   而产地报价本身就是欧元，看原币才看得出"油贵了"还是"欧元贵了"。 */
+function makeNativeChart(elId, keys, rangeDays){
+  const el=document.getElementById(elId);
+  if(!charts[elId]) charts[elId]=echarts.init(el);
+  const ch=charts[elId];
+  const last=lastOf(keys);
+  let minD="";
+  if(rangeDays>0&&last){
+    const t=new Date(last); t.setDate(t.getDate()-rangeDays);
+    minD=t.toISOString().slice(0,10);
+  }
+  const series=[];
+  keys.forEach(k=>{
+    const s=D.series[k]; if(!s) return;
+    const valid=s.dates.filter((d,i)=>s.native[i]!=null);
+    if(!valid.length) return;
+    const lastDate=valid[valid.length-1];
+    const stale=daysBetween(lastDate,last)>45;
+    const span=(new Date(s.dates[s.dates.length-1])-new Date(s.dates[0]))/86400000;
+    const gap=span/Math.max(1,s.dates.length-1);
+    const thin=gap>10, sparse=gap>20;
+    series.push({
+      name:D.meta[k].name, type:"line", smooth:false,
+      symbol:"circle", symbolSize:sparse?7:(thin?4:3), showSymbol:(thin||sparse),
+      connectNulls:true,
+      lineStyle:{width:1.8,color:COLOR[k],type:(stale||sparse)?"dashed":"solid",opacity:stale?0.8:1},
+      itemStyle:{color:COLOR[k],opacity:stale?0.8:1},
+      emphasis:{focus:"series"},
+      endLabel: stale?{show:true,formatter:shortOf(D.meta[k].name)+` 止于 ${lastDate.slice(5)}`,
+        position:"bottom",distance:6,fontSize:10,color:COLOR[k],
+        backgroundColor:"rgba(255,255,255,.88)",padding:[2,4],borderRadius:2}:undefined,
+      data:s.dates.map((d,i)=>[d,s.native[i]])
+    });
+  });
+  if(!series.length){
+    ch.setOption({title:{text:"暂无数据",left:"center",top:"40%",textStyle:{color:"#9aa1ab",fontSize:13}}},true);
+    return ch;
+  }
+  const ys=[];
+  series.forEach(sr=>sr.data.forEach(d=>{
+    if(d[1]==null||isNaN(d[1])) return;
+    if(minD&&String(d[0])<minD) return;
+    ys.push(d[1]);
+  }));
+  let ymin=null,ymax=null;
+  if(ys.length){
+    ymin=Math.min.apply(null,ys); ymax=Math.max.apply(null,ys);
+    const pad=(ymax-ymin)*0.12||0.3;
+    ymin=Math.max(0,+(ymin-pad).toFixed(2)); ymax=+(ymax+pad).toFixed(2);
+  }
+  ch.setOption({
+    grid:{left:52,right:24,top:42,bottom:52},
+    legend:{top:0,left:0,width:"76%",icon:"roundRect",itemWidth:11,itemHeight:7,itemGap:16,
+      textStyle:{fontSize:11,color:"#6b7280"},formatter:shortOf},
+    tooltip:{trigger:"axis",axisPointer:{type:"line",lineStyle:{color:"#c9ced6"}},
+      backgroundColor:"rgba(255,255,255,.97)",borderColor:"#e6e8ec",borderWidth:1,
+      textStyle:{color:"#1a1d23",fontSize:12},padding:[8,12],
+      formatter:function(ps){
+        if(!ps.length) return "";
+        let h=`<b>${ps[0].axisValue}</b>`;
+        ps.forEach(p=>{
+          if(p.seriesType!=="line"||p.value[1]==null) return;
+          h+=`<br>${p.marker}${p.seriesName}：<b>${fmt(p.value[1],2)}</b> €/kg`;
+        });
+        return h;
+      }},
+    xAxis:{type:"time",min:minD||undefined,axisLine:{lineStyle:{color:"#dfe3e8"}},
+      axisLabel:{color:"#9aa1ab",fontSize:11},splitLine:{show:false}},
+    yAxis:{type:"value",min:ymin,max:ymax,scale:true,
+      axisLabel:{color:"#9aa1ab",fontSize:11,formatter:v=>v.toFixed(1)},
+      splitLine:{lineStyle:{color:"#f0f2f5"}},axisLine:{show:false},axisTick:{show:false}},
+    dataZoom:[{type:"inside"},{type:"slider",height:16,bottom:12,borderColor:"transparent",
+      fillerColor:"rgba(31,78,121,.08)",handleStyle:{color:"#1f4e79"},
+      textStyle:{color:"#9aa1ab",fontSize:10}}],
+    series:series
+  },true);
+  return ch;
+}
+
+/* 价差图：两条线的量级不同（西 EVOO−灯油约 0.4，意西价差约 1.4），
+   所以只在各自线上标历史中位数，不强行统一基准 */
+function makeGapChart(rangeDays){
+  const el=document.getElementById("c_gap");
+  if(!charts["c_gap"]) charts["c_gap"]=echarts.init(el);
+  const ch=charts["c_gap"];
+  const keys=D.oliveGap||[];
+  const last=lastOf(keys);
+  let minD="";
+  if(rangeDays>0&&last){
+    const t=new Date(last); t.setDate(t.getDate()-rangeDays);
+    minD=t.toISOString().slice(0,10);
+  }
+  const series=[]; const refs=[];
+  keys.forEach(k=>{
+    const s=D.series[k]; if(!s) return;
+    const pts=s.dates.map((d,i)=>[d,s.native[i]]).filter(pt=>pt[1]!=null);
+    if(!pts.length) return;
+    const med=quantile(pts.map(pt=>pt[1]),0.5);
+    if(med!=null) refs.push({
+      yAxis:+med.toFixed(2),
+      lineStyle:{color:COLOR[k],type:"dashed",width:1,opacity:.55},
+      label:{formatter:shortOf(D.meta[k].name)+" 中位 "+med.toFixed(2),
+        position:"insideEndTop",fontSize:9.5,color:COLOR[k],
+        backgroundColor:"rgba(255,255,255,.9)",padding:[1,3],borderRadius:2}
+    });
+    series.push({
+      name:D.meta[k].name, type:"line", showSymbol:true, symbolSize:4, connectNulls:true,
+      lineStyle:{width:1.9,color:COLOR[k]}, itemStyle:{color:COLOR[k]},
+      emphasis:{focus:"series"}, data:pts
+    });
+  });
+  if(!series.length){
+    ch.setOption({title:{text:"暂无数据",left:"center",top:"40%",textStyle:{color:"#9aa1ab",fontSize:13}}},true);
+    return ch;
+  }
+  const vals=[];
+  series.forEach(sr=>sr.data.forEach(pt=>{ if(!minD||pt[0]>=minD) vals.push(pt[1]); }));
+  let ymin=0, ymax=null;
+  if(vals.length){
+    ymax=Math.max.apply(null,vals);
+    const pad=(ymax-0)*0.16||0.2;
+    ymax=+(ymax+pad).toFixed(2);
+  }
+  series[0].markLine={symbol:"none",silent:true,data:refs};
+  ch.setOption({
+    grid:{left:52,right:24,top:42,bottom:52},
+    legend:{top:0,left:0,width:"76%",icon:"roundRect",itemWidth:11,itemHeight:7,itemGap:16,
+      textStyle:{fontSize:11,color:"#6b7280"},formatter:shortOf},
+    tooltip:{trigger:"axis",axisPointer:{type:"line",lineStyle:{color:"#c9ced6"}},
+      backgroundColor:"rgba(255,255,255,.97)",borderColor:"#e6e8ec",borderWidth:1,
+      textStyle:{color:"#1a1d23",fontSize:12},padding:[8,12],
+      formatter:function(ps){
+        if(!ps.length) return "";
+        let h=`<b>${ps[0].axisValue}</b>`;
+        ps.forEach(p=>{
+          if(p.seriesType!=="line"||p.value[1]==null) return;
+          h+=`<br>${p.marker}${p.seriesName}：<b>${fmt(p.value[1],2)}</b> €/kg`;
+        });
+        return h;
+      }},
+    xAxis:{type:"time",min:minD||undefined,axisLine:{lineStyle:{color:"#dfe3e8"}},
+      axisLabel:{color:"#9aa1ab",fontSize:11},splitLine:{show:false}},
+    yAxis:{type:"value",min:ymin,max:ymax,scale:true,
+      axisLabel:{color:"#9aa1ab",fontSize:11,formatter:v=>v.toFixed(1)},
+      splitLine:{lineStyle:{color:"#f0f2f5"}},axisLine:{show:false},axisTick:{show:false}},
+    dataZoom:[{type:"inside"},{type:"slider",height:16,bottom:12,borderColor:"transparent",
+      fillerColor:"rgba(31,78,121,.08)",handleStyle:{color:"#1f4e79"},
+      textStyle:{color:"#9aa1ab",fontSize:10}}],
+    series:series
+  },true);
+  return ch;
+}
+
 function render(rangeSoft, rangeDurum){
   makeChart("c_soft", D.soft, rangeSoft);
   makeChart("c_durum", D.durum, rangeDurum);
   makeBasisChart(rangeSoft);
   makeRatioChart(365);
+  makeNativeChart("c_olive", D.olive, ranges.olive);
+  makeGapChart(ranges.gap);
 }
 
 /* ---------- 按钮 ---------- */
-const ranges={soft:365, durum:365, basis:365, ratio:365};
+const ranges={soft:365, durum:365, basis:365, ratio:365, olive:365, gap:365};
 document.querySelectorAll(".btns[data-chart]").forEach(box=>{
   box.addEventListener("click", e=>{
     if(e.target.tagName!=="BUTTON") return;
@@ -625,6 +847,8 @@ document.querySelectorAll(".btns[data-chart]").forEach(box=>{
     if(which==="soft") makeChart("c_soft",D.soft,ranges.soft);
     else if(which==="durum") makeChart("c_durum",D.durum,ranges.durum);
     else if(which==="basis") makeBasisChart(ranges.basis);
+    else if(which==="olive") makeNativeChart("c_olive",D.olive,ranges.olive);
+    else if(which==="gap") makeGapChart(ranges.gap);
     else makeRatioChart(ranges.ratio);
   });
 });
