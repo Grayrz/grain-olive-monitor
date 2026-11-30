@@ -36,16 +36,38 @@ SENT_MARK = os.path.join(ROOT, "data", ".mail-sent")
 # 北京 0:00-8:00 之间用本地日期会写成前一天。
 CST = timezone(timedelta(hours=8))
 
-# 展示顺序：软麦在前，杜兰在后，与看板一致
-ORDER = [
+# 展示顺序：软麦 → 杜兰 → 橄榄油，与看板一致
+ORDER_WHEAT = [
     "cbot_srw",
     "eu_rouen_soft",
     "us_gulf_srw",
     "it_bologna_soft",
     "it_bologna_durum",
-    "fr_la_nouvelle_durum",
-    "ca_cwad",
+    "fr_pla_durum",
+    "ca_durum",
+    "tmo_soft",
+    "tmo_durum",
     "matif_milling",
+]
+ORDER_OLIVE = [
+    "olive_es_jaen_evo",
+    "olive_es_nat_evo",
+    "olive_it_nat_evo",
+    "olive_it_bari_evo",
+    "olive_el_nat_evo",
+    "olive_pt_nat_evo",
+    "olive_es_jaen_lamp",
+    "olive_es_gap",
+    "olive_it_es_gap",
+]
+
+# 派生指标：看板里由两条序列相减得出，不落 CSV，这里按同样口径补算
+# (key, 名称, 市场, 被减数, 减数)
+DERIVED = [
+    ("olive_es_gap", "西班牙 EVOO − 灯油 价差", "西班牙 · 哈恩同市场",
+     "olive_es_jaen_evo", "olive_es_jaen_lamp"),
+    ("olive_it_es_gap", "意大利 − 西班牙 价差", "全国均价对比",
+     "olive_it_nat_evo", "olive_es_nat_evo"),
 ]
 
 # 单位换算：美分/蒲式耳 → 美元/吨
@@ -79,7 +101,12 @@ def build_view(rows):
         by_key.setdefault(k, []).append(r)
 
     out = []
-    keys = [k for k in ORDER if k in by_key] + [k for k in by_key if k not in ORDER]
+    keys = (
+        [k for k in ORDER_WHEAT if k in by_key]
+        + [k for k in by_key if not k.startswith("olive_") and k not in ORDER_WHEAT]
+        + [k for k in ORDER_OLIVE if k in by_key]
+        + [k for k in by_key if k.startswith("olive_") and k not in ORDER_OLIVE]
+    )
     for k in keys:
         rs = sorted(by_key[k], key=lambda r: (r.get("date") or "", r.get("captured_at") or ""))
         # 最新一条（不论 status，need_review 也要显示，否则表格里会缺行）
@@ -91,9 +118,11 @@ def build_view(rows):
                 break
 
         usd = to_float(last.get("price_usd_mt"))
-        prev_usd = to_float(prev.get("price_usd_mt")) if prev else None
-        chg = usd - prev_usd if (usd is not None and prev_usd) else None
-        pct = (chg / prev_usd * 100.0) if (chg is not None and prev_usd) else None
+        # 涨跌按原币算：橄榄油价差没有折美元的概念，小麦折美元也会把汇率混进涨跌
+        price = to_float(last.get("price"))
+        prev_price = to_float(prev.get("price")) if prev else None
+        chg = (price - prev_price) if (price is not None and prev_price) else None
+        pct = (chg / prev_price * 100.0) if (chg is not None and prev_price) else None
 
         out.append(
             {
@@ -102,7 +131,8 @@ def build_view(rows):
                 "market": (last.get("market") or "").strip(),
                 "grade": (last.get("grade") or "").strip(),
                 "date": (last.get("date") or "").strip(),
-                "price": to_float(last.get("price")),
+                "group": "olive" if k.startswith("olive_") else "wheat",
+                "price": price,
                 "currency": (last.get("currency") or "").strip(),
                 "unit": (last.get("unit") or "").strip(),
                 "usd": usd,
@@ -111,6 +141,37 @@ def build_view(rows):
                 "status": (last.get("status") or "").strip(),
             }
         )
+
+    # 价差不进 CSV（源数据修正后会自动跟着变），邮件里临时算一份
+    for key, name, market, a, b in DERIVED:
+        pa = {r["date"]: to_float(r.get("price")) for r in by_key.get(a, [])}
+        pb = {r["date"]: to_float(r.get("price")) for r in by_key.get(b, [])}
+        ds = sorted(d for d in pa if d in pb and pa[d] is not None and pb[d] is not None)
+        if not ds:
+            continue
+        latest = ds[-1]
+        val = pa[latest] - pb[latest]
+        chg = pct = None
+        if len(ds) > 1:
+            prevd = ds[-2]
+            pv = pa[prevd] - pb[prevd]
+            chg = val - pv
+            pct = (chg / pv * 100.0) if pv else None
+        out.append({
+            "key": key,
+            "name": name,
+            "market": market,
+            "group": "olive",
+            "grade": "spread",
+            "date": latest,
+            "price": val,
+            "currency": "EUR",
+            "unit": "EUR/kg",
+            "usd": None,
+            "chg": chg,
+            "pct": pct,
+            "status": "ok",
+        })
     return out
 
 
@@ -153,7 +214,7 @@ def lag_days(d, today):
 def build_text(view, site_url, today):
     """纯文本兜底版。中文宽度是英文两倍，用空格对齐必定错行，
     所以改成单行一条的列表式，怎么显示都不歪。"""
-    lines = [f"小麦价格周报 · {today.isoformat()}（{weekday_cn(today)}）", ""]
+    lines = [f"小麦 & 橄榄油价格周报 · {today.isoformat()}（{weekday_cn(today)}）", ""]
     for v in view:
         if v["status"] == "need_review":
             lines.append(f"· {v['name']}：需人工核对（见当日截图存档）")
@@ -165,7 +226,7 @@ def build_text(view, site_url, today):
         "",
         "涨跌为与上一次记录相比。",
         "",
-        f"完整看板（四张走势图 + 报价表 + 每日截图存档）：{site_url}",
+        f"完整看板（六张走势图 + 报价表 + 每日截图存档）：{site_url}",
     ]
     return "\n".join(lines)
 
@@ -178,8 +239,21 @@ def build_html(view, site_url, today, warn=""):
         if warn
         else ""
     )
+    GROUP_LABEL = {
+        "wheat": "小麦 · 软麦与杜兰麦",
+        "olive": "橄榄油 · 欧盟官方周度价格（€/kg）",
+    }
     trs = []
+    cur_group = None
     for v in view:
+        g = v.get("group", "wheat")
+        if g != cur_group:
+            cur_group = g
+            trs.append(
+                f'<tr><td colspan="4" style="padding:7px 10px;background:#f7f9fc;'
+                f'font-size:11px;letter-spacing:.3px;color:#8a93a0;'
+                f'border-bottom:1px solid #eceff3;">{GROUP_LABEL.get(g, "")}</td></tr>'
+            )
         if v["status"] == "need_review":
             trs.append(
                 f'<tr><td style="padding:9px 10px;border-bottom:1px solid #eceff3;">'
@@ -190,6 +264,7 @@ def build_html(view, site_url, today, warn=""):
             )
             continue
 
+        usd_txt = f"≈ {v['usd']:,.0f} USD/t" if v["usd"] else "价差指标"
         lag = lag_days(v["date"], today)
         lag_txt = f'<div style="font-size:10.5px;color:#a2a9b4;margin-top:2px;">滞后 {lag} 天</div>' if lag and lag >= 9 else ""
         trs.append(
@@ -199,7 +274,7 @@ def build_html(view, site_url, today, warn=""):
             f'<div style="font-size:11px;color:#8a93a0;margin-top:2px;">{html.escape(v["market"])}</div></td>'
             f'<td style="padding:9px 10px;border-bottom:1px solid #eceff3;text-align:right;'
             f'font-variant-numeric:tabular-nums;color:#26303d;">{fmt_price(v["price"], v["currency"], v["unit"])}'
-            f'<div style="font-size:10.5px;color:#a2a9b4;margin-top:2px;">≈ {v["usd"]:,.0f} USD/t</div></td>'
+            f'<div style="font-size:10.5px;color:#a2a9b4;margin-top:2px;">{usd_txt}</div></td>'
             f'<td style="padding:9px 10px;border-bottom:1px solid #eceff3;text-align:right;'
             f'font-variant-numeric:tabular-nums;font-weight:600;color:{pct_color(v["pct"])};">{fmt_pct(v["pct"])}</td>'
             f'<td style="padding:9px 10px;border-bottom:1px solid #eceff3;text-align:right;'
@@ -209,7 +284,8 @@ def build_html(view, site_url, today, warn=""):
 
     # 一句摘要：CBOT 与美湾（最能代表盘面和大宗成交）
     bits = []
-    for k, label in (("cbot_srw", "CBOT 软红冬麦"), ("us_gulf_srw", "美湾 SRW"), ("eu_rouen_soft", "鲁昂软麦")):
+    for k, label in (("cbot_srw", "CBOT 软红冬麦"), ("us_gulf_srw", "美湾 SRW"),
+                     ("olive_es_jaen_evo", "西班牙 EVOO"), ("olive_it_es_gap", "意西价差")):
         for v in view:
             if v["key"] == k and v["pct"] is not None:
                 bits.append(f'{label} <b style="color:{pct_color(v["pct"])};">{fmt_pct(v["pct"])}</b>')
@@ -219,8 +295,8 @@ def build_html(view, site_url, today, warn=""):
     return f"""<!doctype html><html><body style="margin:0;padding:0;background:#f4f6f9;">
 <div style="max-width:640px;margin:0 auto;padding:22px 16px;font-family:-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color:#26303d;">
 
-  <div style="font-size:12px;letter-spacing:.08em;color:#8a93a0;text-transform:uppercase;">Wheat Monitor</div>
-  <h1 style="margin:6px 0 4px;font-size:21px;font-weight:600;letter-spacing:-.01em;">小麦价格周报</h1>
+  <div style="font-size:12px;letter-spacing:.08em;color:#8a93a0;text-transform:uppercase;">Wheat &amp; Olive Oil Monitor</div>
+  <h1 style="margin:6px 0 4px;font-size:21px;font-weight:600;letter-spacing:-.01em;">小麦 &amp; 橄榄油价格周报</h1>
   <div style="font-size:13px;color:#5d6675;">{today.isoformat()}（{weekday_cn(today)}）　·　{summary}</div>
   {warn_html}
 
@@ -243,7 +319,8 @@ def build_html(view, site_url, today, warn=""):
   <div style="margin-top:9px;font-size:12px;color:#8a93a0;word-break:break-all;">{site_url}</div>
 
   <div style="margin-top:20px;padding-top:14px;border-top:1px solid #e6eaf0;font-size:11.5px;color:#a2a9b4;line-height:1.7;">
-    看板含软麦、杜兰麦、现货基差、杜兰/软麦比价四张走势图，以及每日页面截图存档。<br>
+    看板含软麦、杜兰麦、现货基差、杜兰/软麦比价、橄榄油走势、橄榄油价差六张图，以及每日页面截图存档。<br>
+    橄榄油为欧盟委员会官方周度价格，€/kg，折美元仅用于横向比较；价差行不折汇率。<br>
     意大利博洛尼亚与法国新港的官方报价为周/月度发布，滞后 1–2 月属正常，图上以虚线区分。<br>
     本邮件由 GitHub Actions 每周一自动发送。
   </div>
@@ -293,7 +370,7 @@ def main():
     # 采集失败也要发信，但必须在标题里说清楚，别让人把旧价格当新价格
     status = (os.environ.get("RUN_STATUS") or "success").strip()
     failed = status not in ("success", "")
-    subject = f"小麦价格周报 · {today.isoformat()}"
+    subject = f"小麦 & 橄榄油周报 · {today.isoformat()}"
     warn = ""
     if failed:
         subject = f"⚠️ 本周采集异常 · {subject}"
