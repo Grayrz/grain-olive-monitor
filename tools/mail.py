@@ -29,6 +29,8 @@ from email.utils import formataddr
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV_PATH = os.path.join(ROOT, "data", "prices.csv")
+# 记录最后一次成功发信的日期，用于第二档定时任务去重
+SENT_MARK = os.path.join(ROOT, "data", ".mail-sent")
 
 # 一律按东八区算日期。GitHub 的 runner 是 UTC，
 # 北京 0:00-8:00 之间用本地日期会写成前一天。
@@ -306,6 +308,17 @@ def main():
         text = "[注意] 本次自动采集未正常完成，以下为上一次成功抓到的数据。\n\n" + text
     html_body = build_html(view, site_url, today, warn)
 
+    # 去重：周一有两档定时（08:30 主、11:30 补偿），
+    # 主档成功发出并写标记后，补偿档读到同一日期就不再重复发。
+    if os.environ.get("FORCE_SEND") != "1":
+        try:
+            with open(SENT_MARK, encoding="utf-8") as f:
+                if f.read().strip() == today.isoformat():
+                    print(f"{today} 的周报已经发过了，本次跳过（见 data/.mail-sent）")
+                    return 0
+        except FileNotFoundError:
+            pass
+
     if os.environ.get("DRY_RUN") == "1":
         print("=== SUBJECT ===")
         print(subject)
@@ -329,6 +342,14 @@ def main():
         raise SystemExit(f"缺少配置：{missing or 'MAIL_TO'}")
 
     ok = send(subject, text, html_body, cfg)
+    if ok:
+        try:
+            os.makedirs(os.path.dirname(SENT_MARK), exist_ok=True)
+            with open(SENT_MARK, "w", encoding="utf-8") as f:
+                f.write(today.isoformat() + "\n")
+            print(f"已记录发信日期：{today}")
+        except Exception as e:
+            print(f"写入发信标记失败（不影响本次投递）：{e}", file=sys.stderr)
     sys.exit(0 if ok else 1)
 
 
