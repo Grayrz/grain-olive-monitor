@@ -35,6 +35,7 @@ type Series struct {
 	Market   string     `json:"market"`
 	Grade    string     `json:"grade"`
 	Role     string     `json:"role"`
+	Comm     string     `json:"comm"`
 	Unit     string     `json:"unit"`
 	Currency string     `json:"currency"`
 	Dates    []string   `json:"dates"`
@@ -89,7 +90,7 @@ func buildSeries(rows []Row, cfg *Config) map[string]*Series {
 	order := []string{}
 	for _, s := range cfg.Sources {
 		out[s.Key] = &Series{Name: s.Name, Market: s.Market, Grade: s.Grade,
-			Role: s.Role, Unit: s.Unit, Currency: s.Currency}
+			Role: s.Role, Comm: s.Commodity, Unit: s.Unit, Currency: s.Currency}
 		order = append(order, s.Key)
 	}
 	type cell struct {
@@ -134,14 +135,79 @@ func buildSeries(rows []Row, cfg *Config) map[string]*Series {
 		}
 	}
 	_ = order
+	applyDerived(out, cfg)
 	return out
+}
+
+// applyDerived 按 formula 生成派生序列（目前只支持 "A - B" 这种两两相减）
+// 价差是判断"该不该买"的核心指标，但它不该每天写进 CSV：源价格补录或修正后，
+// 派生值会跟着变，落库反而容易和源数据对不上。
+func applyDerived(series map[string]*Series, cfg *Config) {
+	for _, sc := range cfg.Sources {
+		if sc.Kind != "derived" || sc.Formula == "" {
+			continue
+		}
+		parts := strings.SplitN(sc.Formula, "-", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		a, b := series[strings.TrimSpace(parts[0])], series[strings.TrimSpace(parts[1])]
+		if a == nil || b == nil {
+			continue
+		}
+		bm := map[string]float64{}
+		for i, d := range b.Dates {
+			if b.Native[i] != nil {
+				bm[d] = *b.Native[i]
+			}
+		}
+		dst := series[sc.Key]
+		for i, d := range a.Dates {
+			if a.Native[i] == nil {
+				continue
+			}
+			bv, ok := bm[d]
+			if !ok {
+				continue
+			}
+			v := *a.Native[i] - bv
+			vv := v
+			dst.Dates = append(dst.Dates, d)
+			dst.Native = append(dst.Native, &vv)
+			dst.USD = append(dst.USD, nil)
+			dst.Status = append(dst.Status, "ok")
+			dst.Notes = append(dst.Notes, "派生 · "+a.Name+" − "+b.Name)
+		}
+	}
 }
 
 func buildTable(series map[string]*Series, cfg *Config) string {
 	var sb strings.Builder
 	today := nowCST()
-	for _, s := range cfg.Sources {
-		v := series[s.Key]
+	groups := []struct {
+		title string
+		olive bool
+	}{
+		{"小麦 · 软麦与杜兰麦", false},
+		{"橄榄油 · 欧盟官方周度价格（€/kg）", true},
+	}
+	for _, g := range groups {
+		has := false
+		for _, s := range cfg.Sources {
+			if s.IsOlive() == g.olive {
+				has = true
+				break
+			}
+		}
+		if !has {
+			continue
+		}
+		sb.WriteString(fmt.Sprintf("<tr class='grp'><td colspan='7'>%s</td></tr>\n", g.title))
+		for _, s := range cfg.Sources {
+			if s.IsOlive() != g.olive {
+				continue
+			}
+			v := series[s.Key]
 		if v == nil || len(v.Dates) == 0 {
 			sb.WriteString(fmt.Sprintf(
 				"<tr class='empty'><td><b>%s</b></td><td>%s</td><td colspan='5'>暂无数据</td></tr>\n",
@@ -206,6 +272,8 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 			tag = "<span class='pill'>政策价</span>"
 		case "crosscheck":
 			tag = "<span class='pill gray'>交叉验证</span>"
+		case "spread":
+			tag = "<span class='pill blue'>价差</span>"
 		}
 		sb.WriteString(fmt.Sprintf(
 			"<tr><td><b>%s</b> %s</td><td class='muted'>%s</td>"+
@@ -214,6 +282,7 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 				"<td class='num'>%s</td><td class='muted nowrap'>%s</td></tr>\n",
 			s.Name, tag, s.Market, fmtNum(cur, 2), s.Unit,
 			chgTxt, pctTxt, fmtNum(v.USD[i], 0), fresh))
+		}
 	}
 	return sb.String()
 }
@@ -285,14 +354,33 @@ func buildDashboard(cfg *Config) error {
 			live[k] = v
 		}
 	}
-	var soft, durum []string
+	var soft, durum, olive, oliveSpread []string
 	for _, s := range cfg.Sources {
-		if v, ok := live[s.Key]; ok {
-			if v.Grade == "soft" {
-				soft = append(soft, s.Key)
-			} else if v.Grade == "durum" {
-				durum = append(durum, s.Key)
+		v, ok := live[s.Key]
+		if !ok {
+			continue
+		}
+		if s.IsOlive() {
+			switch {
+			case s.Kind == "derived":
+				oliveSpread = append(oliveSpread, s.Key)
+			case s.Role == "benchmark":
+				olive = append(olive, s.Key) // 主图只放基准产地，交叉验证项留在表里
 			}
+			continue
+		}
+		if v.Grade == "soft" {
+			soft = append(soft, s.Key)
+		} else if v.Grade == "durum" {
+			durum = append(durum, s.Key)
+		}
+	}
+
+	// KPI 四张卡跨两个品种：前两张看小麦，后两张看橄榄油
+	kpiKeys := []string{}
+	for _, k := range []string{"cbot_srw", "eu_rouen_soft", "olive_es_jaen_evo", "olive_it_es_gap"} {
+		if _, ok := live[k]; ok {
+			kpiKeys = append(kpiKeys, k)
 		}
 	}
 
@@ -313,13 +401,16 @@ func buildDashboard(cfg *Config) error {
 			shotLabels[s.ShotSlug] = s.label()
 		}
 		meta[s.Key] = map[string]string{"name": s.Name, "short": s.Short, "unit": s.Unit,
-			"currency": s.Currency, "role": s.Role}
+			"currency": s.Currency, "role": s.Role, "comm": s.Commodity}
 	}
 
 	payload := map[string]interface{}{
 		"series":     live,
 		"soft":       soft,
 		"durum":      durum,
+		"olive":      olive,
+		"oliveGap":   oliveSpread,
+		"kpiKeys":    kpiKeys,
 		"d0":         d0,
 		"d1":         d1,
 		"built":      nowCST().Format("2006-01-02 15:04"),
