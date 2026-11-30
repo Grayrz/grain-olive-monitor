@@ -51,6 +51,7 @@ ORDER_WHEAT = [
 ]
 ORDER_OLIVE = [
     "olive_es_jaen_evo",
+    "olive_tn_sfax_evo",
     "olive_es_nat_evo",
     "olive_it_nat_evo",
     "olive_it_bari_evo",
@@ -214,7 +215,7 @@ def lag_days(d, today):
 def build_text(view, site_url, today):
     """纯文本兜底版。中文宽度是英文两倍，用空格对齐必定错行，
     所以改成单行一条的列表式，怎么显示都不歪。"""
-    lines = [f"小麦 & 橄榄油价格周报 · {today.isoformat()}（{weekday_cn(today)}）", ""]
+    lines = [f"谷物 & 橄榄油价格周报 · {today.isoformat()}（{weekday_cn(today)}）", ""]
     for v in view:
         if v["status"] == "need_review":
             lines.append(f"· {v['name']}：需人工核对（见当日截图存档）")
@@ -240,8 +241,8 @@ def build_html(view, site_url, today, warn=""):
         else ""
     )
     GROUP_LABEL = {
-        "wheat": "小麦 · 软麦与杜兰麦",
-        "olive": "橄榄油 · 欧盟官方周度价格（€/kg）",
+        "wheat": "谷物 · 软麦与杜兰麦",
+        "olive": "橄榄油 · 产地批发价与出口参考（€/kg）",
     }
     trs = []
     cur_group = None
@@ -296,7 +297,7 @@ def build_html(view, site_url, today, warn=""):
 <div style="max-width:640px;margin:0 auto;padding:22px 16px;font-family:-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color:#26303d;">
 
   <div style="font-size:12px;letter-spacing:.08em;color:#8a93a0;text-transform:uppercase;">Wheat &amp; Olive Oil Monitor</div>
-  <h1 style="margin:6px 0 4px;font-size:21px;font-weight:600;letter-spacing:-.01em;">小麦 &amp; 橄榄油价格周报</h1>
+  <h1 style="margin:6px 0 4px;font-size:21px;font-weight:600;letter-spacing:-.01em;">谷物 &amp; 橄榄油价格周报</h1>
   <div style="font-size:13px;color:#5d6675;">{today.isoformat()}（{weekday_cn(today)}）　·　{summary}</div>
   {warn_html}
 
@@ -319,8 +320,8 @@ def build_html(view, site_url, today, warn=""):
   <div style="margin-top:9px;font-size:12px;color:#8a93a0;word-break:break-all;">{site_url}</div>
 
   <div style="margin-top:20px;padding-top:14px;border-top:1px solid #e6eaf0;font-size:11.5px;color:#a2a9b4;line-height:1.7;">
-    看板含软麦、杜兰麦、现货基差、杜兰/软麦比价、橄榄油走势、橄榄油价差六张图，以及每日页面截图存档。<br>
-    橄榄油为欧盟委员会官方周度价格，€/kg，折美元仅用于横向比较；价差行不折汇率。<br>
+    看板含软麦、杜兰麦、现货基差、杜兰/软麦比价、橄榄油走势、橄榄油价差等图表，以及每日页面截图存档。<br>
+    橄榄油为欧盟委员会官方周度价格，突尼斯 Sfax 为出口参考价（口径不同，不可直接与成员国出厂价相减），€/kg；折美元仅用于横向比较，价差行不折汇率。<br>
     意大利博洛尼亚与法国新港的官方报价为周/月度发布，滞后 1–2 月属正常，图上以虚线区分。<br>
     本邮件由 GitHub Actions 每周一自动发送。
   </div>
@@ -330,7 +331,7 @@ def build_html(view, site_url, today, warn=""):
 def send(subject, text, html_body, cfg):
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = formataddr(("小麦价格监控", cfg["from"]))
+    msg["From"] = formataddr(("农产品价格监控", cfg["from"]))
     msg["To"] = ", ".join(cfg["to"])
     msg.set_content(text)
     msg.add_alternative(html_body, subtype="html")
@@ -370,7 +371,7 @@ def main():
     # 采集失败也要发信，但必须在标题里说清楚，别让人把旧价格当新价格
     status = (os.environ.get("RUN_STATUS") or "success").strip()
     failed = status not in ("success", "")
-    subject = f"小麦 & 橄榄油周报 · {today.isoformat()}"
+    subject = f"谷物 & 橄榄油周报 · {today.isoformat()}"
     warn = ""
     if failed:
         subject = f"⚠️ 本周采集异常 · {subject}"

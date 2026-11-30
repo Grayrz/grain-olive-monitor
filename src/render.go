@@ -189,7 +189,7 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 		olive bool
 	}{
 		{"小麦 · 软麦与杜兰麦", false},
-		{"橄榄油 · 欧盟官方周度价格（€/kg）", true},
+		{"橄榄油 · 产地批发价与出口参考（€/kg）", true},
 	}
 	for _, g := range groups {
 		has := false

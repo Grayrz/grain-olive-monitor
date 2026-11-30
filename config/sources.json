@@ -1,5 +1,5 @@
 {
-  "_说明": "数据源配置。增删品种只改这里，不用动代码。kind 可选：cnbc(期货实时) / eu_world(欧盟世界谷物价周报) / eu_ms(欧盟成员国谷物现货周报) / eu_olive(欧盟橄榄油周度价格表) / derived(两序列相减) / page(仅截图人工核对) / manual(手工录入)",
+  "_说明": "数据源配置。增删品种只改这里，不用动代码。kind 可选：cnbc(期货实时) / eu_world(欧盟世界谷物价周报) / eu_ms(欧盟成员国谷物现货周报) / eu_olive(欧盟橄榄油周度价格表) / scrape(普通网页按锚点+正则取价) / derived(两序列相减) / page(仅截图人工核对) / manual(手工录入)",
   "fx": {
     "url": "https://open.er-api.com/v6/latest/USD",
     "note": "免费汇率，把所有报价折算成 USD/吨 做横向对比"
@@ -186,6 +186,26 @@
       "unit": "EUR/kg",
       "role": "benchmark",
       "enabled": true
+    },
+    {
+      "key": "olive_tn_sfax_evo",
+      "name": "突尼斯 Sfax 出口 EVOO",
+      "short": "突尼斯出口",
+      "market": "突尼斯 · Sfax（出口 FOB 参考）",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "scrape",
+      "url": "https://www.mediterrolio.com/mediterranean-olive-oil-prices/",
+      "anchor": "<strong>Tunisia</strong> (ISMEA international",
+      "pattern": "€\\s*([0-9]+(?:[.,][0-9]+)?)\\s*/kg",
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "benchmark",
+      "enabled": true,
+      "shot_url": "https://www.mediterrolio.com/mediterranean-olive-oil-prices/",
+      "shot_slug": "mediterrolio_mopi",
+      "shot_label": "Mediterrolio 地中海橄榄油价格指数",
+      "shot_wait": 5000
     },
     {
       "key": "olive_es_nat_evo",

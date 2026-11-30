@@ -104,6 +104,15 @@ func cmdDaily(cfg *Config, day string, noShot, refresh, doOpen bool) {
 		case "page":
 			rec = newRec(src, day, "", fx, "need_review", "页面需人工核对，见当日截图")
 
+		case "scrape":
+			v, raw, err := scrapePrice(src)
+			if err != nil {
+				fail(err)
+				continue
+			}
+			rec = newRec(src, day, strconv.FormatFloat(v, 'f', 2, 64),
+				fx, "ok", "网页取价 "+raw)
+
 		default:
 			continue
 		}
@@ -263,7 +272,8 @@ func cmdBackfill(cfg *Config, period string, refresh bool) {
 	n := 0
 	logf("=== 回补历史数据 ===")
 	for _, src := range cfg.Sources {
-		if !src.Enabled || src.Kind == "manual" || src.Kind == "page" || src.Kind == "derived" {
+		if !src.Enabled || src.Kind == "manual" || src.Kind == "page" ||
+			src.Kind == "derived" || src.Kind == "scrape" {
 			continue
 		}
 		var ser []Point

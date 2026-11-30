@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>小麦价格监控看板</title>
+<title>谷物与橄榄油价格监控</title>
 <script src="assets/echarts.min.js"></script>
 <style>
   :root{
@@ -117,8 +117,8 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>小麦 &amp; 橄榄油价格监控
-      <small>软麦 · 杜兰麦 · 特级初榨橄榄油 ｜ 美国 / 欧洲 / 土耳其 ｜ 谷物折 USD/吨，橄榄油按 €/kg</small>
+    <h1>谷物与橄榄油价格监控
+      <small>软麦 · 杜兰麦 · 特级初榨橄榄油 ｜ 美国 / 欧盟 / 土耳其 / 突尼斯 ｜ 谷物折 USD/吨，橄榄油按 €/kg</small>
     </h1>
     <div class="stamp">
       数据区间 __D0__ → __D1__<br>
@@ -191,11 +191,11 @@
     </div>
   </div>
 
-  <div class="sec"><b>橄榄油</b><em>欧盟委员会官方周度价格 · 特级初榨 (EVOO) · €/kg</em></div>
+  <div class="sec"><b>橄榄油</b><em>欧盟产地批发价 + 突尼斯出口参考 · 特级初榨 (EVOO) · €/kg</em></div>
 
   <div class="chartcard">
     <div class="charthead">
-      <h2>特级初榨橄榄油走势 <span class="tag">€/kg · 产地出厂价，不含运费与关税</span></h2>
+      <h2>特级初榨橄榄油走势 <span class="tag">€/kg · 欧盟为产地出厂价，突尼斯为出口参考价，均不含运费与关税</span></h2>
       <div class="btns" data-chart="olive">
         <button data-r="90">90天</button><button data-r="365" class="on">1年</button>
         <button data-r="1095">3年</button><button data-r="0">全部</button>
@@ -255,7 +255,10 @@ __TABLE__
       所有价格按当日汇率折算为 USD/吨 便于横向比较，实际成交以原币种报价为准。
       <br><b>橄榄油：</b>数据来自欧盟委员会 DG AGRI 周度价格表（olive-oil-market-prices），成员国官方报送的产地出厂价，
       €/kg，每周四更新，最新一周通常滞后 3–7 天。西班牙哈恩是国际定价基准；意大利常年溢价，反映品质与品牌；
-      希腊、葡萄牙用于横向比价。表内"折美元"仅作横向比较，采购谈判请以 €/kg 为准——产地报价本身就是欧元，
+      希腊、葡萄牙用于横向比价。<b>突尼斯 Sfax 是唯一非欧盟来源</b>，取的是出口参考价（FOB 口径，ISMEA 采集、
+      经 Mediterrolio 每周五汇总），与欧盟成员国的"产地出厂价"统计口径不同：出口价已含出口商环节成本，
+      通常略高于产地出厂价，两者不可直接相减算套利空间，还要叠加海运、关税与精炼损耗。
+      表内"折美元"仅作横向比较，采购谈判请以 €/kg 为准——产地报价本身就是欧元，
       折美元会把汇率波动混进价格信号。中国进口 HS 1509 最惠国税率 10%、增值税 9%，另需自动进口许可证。
       <br><b>两个读图陷阱：</b>① CBOT 报的是最近交割月合约，每两三个月换月一次，换月当天曲线会跳一下，
       那不是涨跌，是不同月份合约的价差（本页 2026-11 已从 12 月合约切到 2027 年 3 月合约）；

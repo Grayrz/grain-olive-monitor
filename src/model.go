@@ -51,6 +51,8 @@ type Source struct {
 	ShotWait    int    `json:"shot_wait"`
 	Commodity   string `json:"commodity"` // wheat / olive，空视为 wheat
 	Formula     string `json:"formula"`   // 派生序列，如 "a - b"
+	Anchor      string `json:"anchor"`    // scrape 用：先定位这段文字，再在其后就近匹配
+	Pattern     string `json:"pattern"`   // scrape 用：正则，第 1 个捕获组为价格
 }
 
 // IsOlive 是否橄榄油板块

@@ -1,4 +1,5 @@
 # 编译产物（CI 自己编译，不进仓库）
+agri
 wheat
 wheat.exe
 wheat_test

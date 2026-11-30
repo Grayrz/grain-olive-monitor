@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -112,4 +113,45 @@ func cnbcHistory(symbol, period string) ([]Point, error) {
 		out = append(out, Point{d, v})
 	}
 	return out, nil
+}
+
+// scrapePrice 从普通网页里按「锚点 + 正则」抠出一个价格。
+// 用于没有公开接口、只能读页面的来源（如突尼斯出口价）。
+func scrapePrice(src Source) (float64, string, error) {
+	body, err := httpBytes(src.URL, 45*time.Second)
+	if err != nil {
+		return 0, "", err
+	}
+	html := string(body)
+	seg := html
+	if src.Anchor != "" {
+		i := strings.Index(html, src.Anchor)
+		if i < 0 {
+			i = strings.Index(strings.ToLower(html), strings.ToLower(src.Anchor))
+		}
+		if i < 0 {
+			return 0, "", fmt.Errorf("页面未找到锚点「%s」，可能改版", src.Anchor)
+		}
+		seg = html[i:]
+		if len(seg) > 1200 {
+			seg = seg[:1200]
+		}
+	}
+	pat := src.Pattern
+	if pat == "" {
+		pat = `€\s*([0-9]+(?:[.,][0-9]+)?)`
+	}
+	re, err := regexp.Compile(pat)
+	if err != nil {
+		return 0, "", fmt.Errorf("正则无效: %v", err)
+	}
+	m := re.FindStringSubmatch(seg)
+	if len(m) < 2 {
+		return 0, "", fmt.Errorf("锚点后就近范围没匹配到价格")
+	}
+	v, err := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
+	if err != nil || v <= 0 || v > 1000 {
+		return 0, "", fmt.Errorf("价格异常: %s", m[1])
+	}
+	return v, strings.TrimSpace(m[0]), nil
 }
