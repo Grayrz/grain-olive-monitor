@@ -155,3 +155,87 @@ func scrapePrice(src Source) (float64, string, error) {
 	}
 	return v, strings.TrimSpace(m[0]), nil
 }
+
+// scrapeIndexed 周报类页面专用：先抓列表页找出最新一期，再进详情页按锚点取出
+// 「价格 + 成交日期」。适用于 URL 每周变化、但列表页固定的来源
+// （如 zeytin.net 的土耳其交易所周报）。
+// 返回已折算成 EUR/kg 的数值、成交日期（取不到则返回空）和一句日志说明。
+func scrapeIndexed(src Source, fx map[string]float64) (float64, string, string, error) {
+	list, err := httpBytes(src.IndexURL, 40*time.Second)
+	if err != nil {
+		return 0, "", "", fmt.Errorf("列表页抓取失败: %v", err)
+	}
+	re, err := regexp.Compile(src.IndexPat)
+	if err != nil {
+		return 0, "", "", fmt.Errorf("列表页正则无效: %v", err)
+	}
+	best, bestY, bestW := "", 0, 0
+	for _, m := range re.FindAllStringSubmatch(string(list), -1) {
+		if len(m) < 2 {
+			continue
+		}
+		var y, w int
+		if _, err := fmt.Sscanf(m[1], "%d-h%d", &y, &w); err != nil {
+			continue
+		}
+		if y > bestY || (y == bestY && w > bestW) {
+			best, bestY, bestW = m[1], y, w
+		}
+	}
+	if best == "" {
+		return 0, "", "", fmt.Errorf("列表页没找到期号")
+	}
+
+	body, err := httpBytes(strings.Replace(src.URLTmpl, "{issue}", best, 1), 45*time.Second)
+	if err != nil {
+		return 0, "", "", fmt.Errorf("%s 详情页抓取失败: %v", best, err)
+	}
+	html := string(body)
+	i := strings.Index(html, src.Anchor)
+	if i < 0 {
+		return 0, "", "", fmt.Errorf("%s 页面未找到锚点「%s」", best, src.Anchor)
+	}
+	seg := html[i:]
+	if len(seg) > 400 {
+		seg = seg[:400]
+	}
+
+	pat := src.Pattern
+	if pat == "" {
+		pat = `<td>([0-9]+(?:[.,][0-9]+)?)</td>`
+	}
+	reP, err := regexp.Compile(pat)
+	if err != nil {
+		return 0, "", "", fmt.Errorf("价格正则无效: %v", err)
+	}
+	mp := reP.FindStringSubmatch(seg)
+	if len(mp) < 2 {
+		return 0, "", "", fmt.Errorf("%s 锚点后没匹配到价格", best)
+	}
+	raw := strings.Replace(mp[1], ",", ".", 1)
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || v <= 0 || v > 100000 {
+		return 0, "", "", fmt.Errorf("%s 价格异常: %s", best, mp[1])
+	}
+
+	// 成交日期：页面上是 dd.mm.yyyy，交易所只在真正有成交的日子登记，
+	// 所以这个日期往往比抓取日早几天，必须按它落点，否则图上会显示成"当天数据"。
+	day := ""
+	reD := regexp.MustCompile(`<td>([0-9]{2})\.([0-9]{2})\.([0-9]{4})</td>`)
+	if md := reD.FindStringSubmatch(seg); len(md) == 4 {
+		day = fmt.Sprintf("%s-%s-%s", md[3], md[2], md[1])
+	}
+
+	orig, cur := v, src.FxFrom
+	if cur != "" && cur != "EUR" && fx[cur] > 0 && fx["EUR"] > 0 {
+		v = v * fx[cur] / fx["EUR"]
+	}
+	note := fmt.Sprintf("%s 期 · 原始 %.2f %s/kg", best, orig, cur)
+	if cur != "" && cur != "EUR" {
+		note += fmt.Sprintf(" → %.2f EUR/kg", v)
+	}
+	if day != "" {
+		note += " · 成交日 " + day
+	}
+	return v, day, note, nil
+}

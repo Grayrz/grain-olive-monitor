@@ -53,6 +53,10 @@ type Source struct {
 	Formula     string `json:"formula"`   // 派生序列，如 "a - b"
 	Anchor      string `json:"anchor"`    // scrape 用：先定位这段文字，再在其后就近匹配
 	Pattern     string `json:"pattern"`   // scrape 用：正则，第 1 个捕获组为价格
+	IndexURL    string `json:"index_url"` // scrape_index 用：周报列表页，用来找最新一期
+	IndexPat    string `json:"index_pattern"`
+	URLTmpl     string `json:"url_template"` // 详情页模板，{issue} 会被替换成最新期号
+	FxFrom      string `json:"fx_from"`      // 原始币种，按当日汇率折成 EUR 存储
 }
 
 // IsOlive 是否橄榄油板块

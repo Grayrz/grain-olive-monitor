@@ -52,6 +52,7 @@ ORDER_WHEAT = [
 ORDER_OLIVE = [
     "olive_es_jaen_evo",
     "olive_tn_sfax_evo",
+    "olive_tr_edremit_evo",
     "olive_es_nat_evo",
     "olive_it_nat_evo",
     "olive_it_bari_evo",
@@ -242,7 +243,7 @@ def build_html(view, site_url, today, warn=""):
     )
     GROUP_LABEL = {
         "wheat": "谷物 · 软麦与杜兰麦",
-        "olive": "橄榄油 · 产地批发价与出口参考（€/kg）",
+        "olive": "橄榄油 · 欧盟产地价 / 突尼斯出口价 / 土耳其交易所价（€/kg）",
     }
     trs = []
     cur_group = None
@@ -321,7 +322,7 @@ def build_html(view, site_url, today, warn=""):
 
   <div style="margin-top:20px;padding-top:14px;border-top:1px solid #e6eaf0;font-size:11.5px;color:#a2a9b4;line-height:1.7;">
     看板含软麦、杜兰麦、现货基差、杜兰/软麦比价、橄榄油走势、橄榄油价差等图表，以及每日页面截图存档。<br>
-    橄榄油为欧盟委员会官方周度价格，突尼斯 Sfax 为出口参考价（口径不同，不可直接与成员国出厂价相减），€/kg；折美元仅用于横向比较，价差行不折汇率。<br>
+    橄榄油为欧盟委员会官方周度价格；突尼斯 Sfax 为出口参考价，土耳其 Edremit 为国内交易所注册价（里拉折算），三者口径不同不可直接相减，€/kg；折美元仅用于横向比较，价差行不折汇率。<br>
     意大利博洛尼亚与法国新港的官方报价为周/月度发布，滞后 1–2 月属正常，图上以虚线区分。<br>
     本邮件由 GitHub Actions 每周一自动发送。
   </div>

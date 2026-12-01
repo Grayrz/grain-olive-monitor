@@ -113,6 +113,19 @@ func cmdDaily(cfg *Config, day string, noShot, refresh, doOpen bool) {
 			rec = newRec(src, day, strconv.FormatFloat(v, 'f', 2, 64),
 				fx, "ok", "网页取价 "+raw)
 
+		case "scrape_index":
+			v, obsDay, note, err := scrapeIndexed(src, fx)
+			if err != nil {
+				fail(err)
+				continue
+			}
+			if obsDay == "" {
+				obsDay = day
+			}
+			// note 里已注明原始里拉值，这里存的是折算后的 EUR/kg
+			rec = newRec(src, obsDay, strconv.FormatFloat(v, 'f', 2, 64),
+				fx, "ok", note)
+
 		default:
 			continue
 		}
