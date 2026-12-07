@@ -53,11 +53,11 @@ ORDER_OLIVE = [
     "olive_es_jaen_evo",
     "olive_tn_sfax_evo",
     "olive_tr_edremit_evo",
-    "olive_es_nat_evo",
     "olive_it_nat_evo",
     "olive_it_bari_evo",
     "olive_el_nat_evo",
     "olive_pt_nat_evo",
+    "olive_ma_comext",
     "olive_es_jaen_lamp",
     "olive_es_gap",
     "olive_it_es_gap",
@@ -68,8 +68,8 @@ ORDER_OLIVE = [
 DERIVED = [
     ("olive_es_gap", "西班牙 EVOO − 灯油 价差", "西班牙 · 哈恩同市场",
      "olive_es_jaen_evo", "olive_es_jaen_lamp"),
-    ("olive_it_es_gap", "意大利 − 西班牙 价差", "全国均价对比",
-     "olive_it_nat_evo", "olive_es_nat_evo"),
+    ("olive_it_es_gap", "意大利 − 西班牙 价差", "意大利全国 − 西班牙哈恩",
+     "olive_it_nat_evo", "olive_es_jaen_evo"),
 ]
 
 # 单位换算：美分/蒲式耳 → 美元/吨
@@ -120,11 +120,16 @@ def build_view(rows):
                 break
 
         usd = to_float(last.get("price_usd_mt"))
-        # 涨跌按原币算：橄榄油价差没有折美元的概念，小麦折美元也会把汇率混进涨跌
+        prev_usd = to_float(prev.get("price_usd_mt")) if prev else None
         price = to_float(last.get("price"))
         prev_price = to_float(prev.get("price")) if prev else None
-        chg = (price - prev_price) if (price is not None and prev_price) else None
-        pct = (chg / prev_price * 100.0) if (chg is not None and prev_price) else None
+        # 涨跌统一按 USD/吨，与看板一致；缺美元折算值时才退回原币
+        if usd is not None and prev_usd:
+            chg = usd - prev_usd
+            pct = chg / prev_usd * 100.0
+        else:
+            chg = (price - prev_price) if (price is not None and prev_price) else None
+            pct = (chg / prev_price * 100.0) if (chg is not None and prev_price) else None
 
         out.append(
             {
@@ -153,11 +158,17 @@ def build_view(rows):
             continue
         latest = ds[-1]
         val = pa[latest] - pb[latest]
+        ua = {r["date"]: to_float(r.get("price_usd_mt")) for r in by_key.get(a, [])}
+        ub = {r["date"]: to_float(r.get("price_usd_mt")) for r in by_key.get(b, [])}
+        usd_val = (ua[latest] - ub[latest]) if (ua.get(latest) is not None and ub.get(latest) is not None) else None
         chg = pct = None
         if len(ds) > 1:
             prevd = ds[-2]
-            pv = pa[prevd] - pb[prevd]
-            chg = val - pv
+            if usd_val is not None and ua.get(prevd) is not None and ub.get(prevd) is not None:
+                pv = ua[prevd] - ub[prevd]
+            else:
+                pv = pa[prevd] - pb[prevd]
+            chg = val - pv if usd_val is None else usd_val - pv
             pct = (chg / pv * 100.0) if pv else None
         out.append({
             "key": key,
@@ -169,7 +180,7 @@ def build_view(rows):
             "price": val,
             "currency": "EUR",
             "unit": "EUR/kg",
-            "usd": None,
+            "usd": usd_val,
             "chg": chg,
             "pct": pct,
             "status": "ok",
@@ -243,7 +254,7 @@ def build_html(view, site_url, today, warn=""):
     )
     GROUP_LABEL = {
         "wheat": "谷物 · 软麦与杜兰麦",
-        "olive": "橄榄油 · 欧盟产地价 / 突尼斯出口价 / 土耳其交易所价（€/kg）",
+        "olive": "橄榄油 · 产地价 / 出口价 / 到岸价（USD/吨，括号内为原币）",
     }
     trs = []
     cur_group = None
@@ -266,7 +277,13 @@ def build_html(view, site_url, today, warn=""):
             )
             continue
 
-        usd_txt = f"≈ {v['usd']:,.0f} USD/t" if v["usd"] else "价差指标"
+        # 主显 USD/吨（与看板一致），原币放在下面一行——报价谈判还是按 €/kg 走
+        if v["usd"]:
+            main_txt = f'{v["usd"]:,.0f}<span style="font-size:10.5px;color:#8a93a0;margin-left:3px;">USD/吨</span>'
+            sub_txt = "" if v["unit"] == "USD/t" else fmt_price(v["price"], v["currency"], v["unit"])
+        else:
+            main_txt = fmt_price(v["price"], v["currency"], v["unit"])
+            sub_txt = "价差指标"
         lag = lag_days(v["date"], today)
         lag_txt = f'<div style="font-size:10.5px;color:#a2a9b4;margin-top:2px;">滞后 {lag} 天</div>' if lag and lag >= 9 else ""
         trs.append(
@@ -275,8 +292,8 @@ def build_html(view, site_url, today, warn=""):
             f'<b style="color:#26303d;">{html.escape(v["name"])}</b>'
             f'<div style="font-size:11px;color:#8a93a0;margin-top:2px;">{html.escape(v["market"])}</div></td>'
             f'<td style="padding:9px 10px;border-bottom:1px solid #eceff3;text-align:right;'
-            f'font-variant-numeric:tabular-nums;color:#26303d;">{fmt_price(v["price"], v["currency"], v["unit"])}'
-            f'<div style="font-size:10.5px;color:#a2a9b4;margin-top:2px;">{usd_txt}</div></td>'
+            f'font-variant-numeric:tabular-nums;color:#26303d;">{main_txt}'
+            + (f'<div style="font-size:10.5px;color:#a2a9b4;margin-top:2px;">{sub_txt}</div>' if sub_txt else '') + '</td>'
             f'<td style="padding:9px 10px;border-bottom:1px solid #eceff3;text-align:right;'
             f'font-variant-numeric:tabular-nums;font-weight:600;color:{pct_color(v["pct"])};">{fmt_pct(v["pct"])}</td>'
             f'<td style="padding:9px 10px;border-bottom:1px solid #eceff3;text-align:right;'
@@ -322,7 +339,7 @@ def build_html(view, site_url, today, warn=""):
 
   <div style="margin-top:20px;padding-top:14px;border-top:1px solid #e6eaf0;font-size:11.5px;color:#a2a9b4;line-height:1.7;">
     看板含软麦、杜兰麦、现货基差、杜兰/软麦比价、橄榄油走势、橄榄油价差等图表，以及每日页面截图存档。<br>
-    橄榄油为欧盟委员会官方周度价格；突尼斯 Sfax 为出口参考价，土耳其 Edremit 为国内交易所注册价（里拉折算），三者口径不同不可直接相减，€/kg；折美元仅用于横向比较，价差行不折汇率。<br>
+    橄榄油为欧盟委员会官方周度价格；突尼斯 Sfax 为出口参考价，土耳其 Edremit 为国内交易所注册价（里拉折算），摩洛哥为欧盟海关统计的 CIF 到岸均价（月度、滞后约 2 个月，含运费保险），四者口径不同不可直接相减，€/kg；折美元仅用于横向比较，价差行不折汇率。<br>
     意大利博洛尼亚与法国新港的官方报价为周/月度发布，滞后 1–2 月属正常，图上以虚线区分。<br>
     本邮件由 GitHub Actions 每周一自动发送。
   </div>

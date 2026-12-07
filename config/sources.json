@@ -1,5 +1,5 @@
 {
-  "_说明": "数据源配置。增删品种只改这里，不用动代码。kind 可选：cnbc(期货实时) / eu_world(欧盟世界谷物价周报) / eu_ms(欧盟成员国谷物现货周报) / eu_olive(欧盟橄榄油周度价格表) / scrape(普通网页按锚点+正则取价) / derived(两序列相减) / page(仅截图人工核对) / manual(手工录入)",
+  "_说明": "数据源配置。增删品种只改这里，不用动代码。kind 可选：cnbc(期货实时) / eu_world(欧盟世界谷物价周报) / eu_ms(欧盟成员国谷物现货周报) / eu_olive(欧盟橄榄油周度价格表) / comext(Eurostat 欧盟进口统计，算 CIF 到岸均价) / scrape(普通网页按锚点+正则取价) / derived(两序列相减) / page(仅截图人工核对) / manual(手工录入)",
   "fx": {
     "url": "https://open.er-api.com/v6/latest/USD",
     "note": "免费汇率，把所有报价折算成 USD/吨 做横向对比"
@@ -231,22 +231,6 @@
       "shot_wait": 5000
     },
     {
-      "key": "olive_es_nat_evo",
-      "name": "西班牙 全国均价 特级初榨",
-      "short": "西班牙均价",
-      "market": "西班牙 · 全国",
-      "grade": "evo",
-      "commodity": "olive",
-      "kind": "eu_olive",
-      "memberState": "ES",
-      "marketName": "National",
-      "productGroup": "Extra virgin olive oil",
-      "currency": "EUR",
-      "unit": "EUR/kg",
-      "role": "crosscheck",
-      "enabled": true
-    },
-    {
       "key": "olive_it_nat_evo",
       "name": "意大利 全国均价 特级初榨",
       "short": "意大利均价",
@@ -311,6 +295,23 @@
       "enabled": true
     },
     {
+      "key": "olive_ma_comext",
+      "name": "摩洛哥 出口欧盟 CIF 到岸价",
+      "short": "摩洛哥 CIF",
+      "market": "摩洛哥 → 欧盟",
+      "grade": "evo",
+      "commodity": "olive",
+      "kind": "comext",
+      "dataset": "DS-045409",
+      "partner": "MA",
+      "product": "1509",
+      "months": 24,
+      "currency": "EUR",
+      "unit": "EUR/kg",
+      "role": "crosscheck",
+      "enabled": true
+    },
+    {
       "key": "olive_es_jaen_lamp",
       "name": "西班牙 哈恩 灯油 (Lampante)",
       "short": "西班牙 灯油",
@@ -344,11 +345,11 @@
       "key": "olive_it_es_gap",
       "name": "意大利 − 西班牙 价差",
       "short": "意西价差",
-      "market": "全国均价对比",
+      "market": "意大利全国 − 西班牙哈恩",
       "grade": "spread",
       "commodity": "olive",
       "kind": "derived",
-      "formula": "olive_it_nat_evo - olive_es_nat_evo",
+      "formula": "olive_it_nat_evo - olive_es_jaen_evo",
       "currency": "EUR",
       "unit": "EUR/kg",
       "role": "spread",

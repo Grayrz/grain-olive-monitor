@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -238,4 +239,103 @@ func scrapeIndexed(src Source, fx map[string]float64) (float64, string, string, 
 		note += " · 成交日 " + day
 	}
 	return v, day, note, nil
+}
+
+// comextSeries 从 Eurostat Comext 取「某一产地 → 欧盟」的月度橄榄油进口数据，
+// 用 进口额 ÷ 进口量 算出 CIF 到岸均价（€/kg）。
+//
+// 这是唯一一份能覆盖全世界所有产地的官方橄榄油价格：欧盟成员国也好、突尼斯摩洛哥也罢，
+// 只要往欧盟卖油就有报关记录。代价是口径为 CIF 到岸价（含运费保险），
+// 比产地出厂价高约 10%，且月度发布、滞后约 2 个月，只能做横向对照，不能当当期报价。
+func comextSeries(src Source) ([]Point, error) {
+	ds := src.DataSet
+	if ds == "" {
+		ds = "DS-045409"
+	}
+	product := src.Product
+	if product == "" {
+		product = "1509"
+	}
+	months := src.Months
+	if months <= 0 {
+		months = 24
+	}
+	u := "https://ec.europa.eu/eurostat/api/comext/dissemination/statistics/1.0/data/" + ds +
+		"?format=JSON&lang=EN&freq=M&reporter=EU27_2020&partner=" + url.QueryEscape(src.Partner) +
+		"&product=" + url.QueryEscape(product) + "&flow=1" +
+		"&indicators=VALUE_IN_EUROS&indicators=QUANTITY_IN_100KG" +
+		"&lastTimePeriod=" + strconv.Itoa(months)
+
+	body, err := httpBytes(u, 60*time.Second)
+	if err != nil {
+		return nil, err
+	}
+
+	var r struct {
+		ID    []string           `json:"id"`
+		Size  []int              `json:"size"`
+		Value map[string]float64 `json:"value"`
+		Dim   map[string]struct {
+			Category struct {
+				Index map[string]int `json:"index"`
+			} `json:"category"`
+		} `json:"dimension"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, fmt.Errorf("Comext 返回不是预期 JSON: %v", err)
+	}
+	if len(r.ID) == 0 || len(r.Size) != len(r.ID) {
+		return nil, fmt.Errorf("Comext 返回结构异常")
+	}
+
+	// 展平索引：dim0*size1*size2... + dim1*size2... + ...，和 Eurostat 的存储顺序一致
+	flat := func(over map[string]int) int {
+		f := 0
+		for i, d := range r.ID {
+			v, ok := over[d]
+			if !ok {
+				v = 0
+			}
+			f = f*r.Size[i] + v
+		}
+		return f
+	}
+
+	times := r.Dim["time"].Category.Index
+	if len(times) == 0 {
+		return nil, fmt.Errorf("Comext 没返回时间轴")
+	}
+	type kv struct {
+		t string
+		i int
+	}
+	list := make([]kv, 0, len(times))
+	for t, i := range times {
+		list = append(list, kv{t, i})
+	}
+	sort.Slice(list, func(a, b int) bool { return list[a].t < list[b].t })
+
+	var out []Point
+	for _, e := range list {
+		eur := r.Value[strconv.Itoa(flat(map[string]int{
+			"indicators": 0, "time": e.i,
+		}))] // VALUE_IN_EUROS
+		qty := r.Value[strconv.Itoa(flat(map[string]int{
+			"indicators": 1, "time": e.i,
+		}))] // QUANTITY_IN_100KG
+		if eur <= 0 || qty <= 0 {
+			continue
+		}
+		// 月份记为该月最后一天，避免同一月的多点
+		tm, err := time.Parse("2006-01", e.t)
+		if err != nil {
+			continue
+		}
+		day := tm.AddDate(0, 1, -1).Format("2006-01-02")
+		out = append(out, Point{Date: day, Price: eur / (qty * 100)})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("Comext 该产地在最近 %d 个月内无进口记录", months)
+	}
+	return out, nil
 }

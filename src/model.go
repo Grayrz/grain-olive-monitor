@@ -57,6 +57,12 @@ type Source struct {
 	IndexPat    string `json:"index_pattern"`
 	URLTmpl     string `json:"url_template"` // 详情页模板，{issue} 会被替换成最新期号
 	FxFrom      string `json:"fx_from"`      // 原始币种，按当日汇率折成 EUR 存储
+
+	// comext 用：Eurostat 欧盟进口统计，按产地对欧盟的月度进口额÷进口量算 CIF 到岸均价
+	DataSet string `json:"dataset"` // 数据集编号，默认 DS-045409
+	Partner string `json:"partner"` // 产地国代码，如 MA / TN / DZ
+	Product string `json:"product"` // HS 编码，1509 = 全部橄榄油（初榨+精炼）
+	Months  int    `json:"months"`  // 往回取多少个月
 }
 
 // IsOlive 是否橄榄油板块

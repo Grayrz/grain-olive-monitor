@@ -75,6 +75,17 @@
   .dayttl{font-size:13px;font-weight:600;margin:16px 0 8px;color:var(--brand)}
   .note{font-size:11.5px;color:var(--sub);line-height:1.9;margin-top:8px}
   .note b{color:var(--ink)}
+  /* 口径说明默认收起：首屏只留数据，需要时才展开看细节 */
+  details.hint{margin:4px 4px 8px;font-size:11.5px;color:var(--sub);line-height:1.85}
+  details.hint>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;
+    color:#3b6fa0;padding:3px 0;user-select:none}
+  details.hint>summary::-webkit-details-marker{display:none}
+  details.hint>summary::before{content:"▸";font-size:9px;transition:transform .15s}
+  details.hint[open]>summary::before{transform:rotate(90deg)}
+  details.hint>summary:hover{color:#1f4e79}
+  details.hint .hintbody{margin:2px 0 6px;padding:9px 12px;background:#fafbfc;
+    border-left:2px solid #dbe1e8;border-radius:0 4px 4px 0}
+  details.hint .hintbody b{color:var(--ink)}
   #lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;z-index:99;
        align-items:center;justify-content:center;padding:24px}
   #lb img{max-width:100%;max-height:100%;box-shadow:0 8px 40px rgba(0,0,0,.5)}
@@ -104,6 +115,7 @@
     th,td{padding:5px 5px}
     tr{break-inside:avoid}
     .note{font-size:10px;line-height:1.75}
+    details.hint{display:none}
     .shotgrid{grid-template-columns:repeat(5,1fr);gap:8px}
     .shot img{height:92px}
     .shot .ph{height:92px;font-size:15px}
@@ -118,7 +130,7 @@
 <div class="wrap">
   <header>
     <h1>谷物与橄榄油价格监控
-      <small>软麦 · 杜兰麦 · 特级初榨橄榄油 ｜ 美国 / 欧盟 / 土耳其 / 突尼斯 ｜ 谷物折 USD/吨，橄榄油按 €/kg</small>
+      <small>软麦 · 杜兰麦 · 特级初榨橄榄油 ｜ 美国 / 欧盟 / 土耳其 / 突尼斯 / 摩洛哥 ｜ 全部折算 USD/吨，原币并列</small>
     </h1>
     <div class="stamp">
       数据区间 __D0__ → __D1__<br>
@@ -129,17 +141,21 @@
 
   <div class="grid kpi" id="kpi"></div>
 
-  <div class="sec"><b>小麦</b><em>软麦与杜兰麦 · 期货、FOB 与产地现货 · 统一折算 USD/吨</em></div>
+  <div class="sec"><b>小麦</b><em>软麦与杜兰麦 · 期货、FOB 与产地现货 · USD/吨</em></div>
 
   <div class="chartcard">
     <div class="charthead">
-      <h2>软麦走势 <span class="tag">USD/吨 · 期货与 FOB 现货交货条件不同，价差含基差与运费</span></h2>
+      <h2>软麦走势 <span class="tag">USD/吨</span></h2>
       <div class="btns" data-chart="soft">
         <button data-r="30">30天</button><button data-r="90">90天</button>
         <button data-r="365" class="on">1年</button><button data-r="0">全部</button>
       </div>
     </div>
     <div class="chart" id="c_soft"></div>
+    <details class="hint"><summary>怎么看这张图 · 口径与读法</summary>
+      <div class="hintbody"><b>四条线不是同一个东西：</b>CBOT 是期货盘面价（美分/蒲式耳折吨），鲁昂、博洛尼亚、美湾是 FOB 现货。
+      期货不含运费、现货含到港前的运费与基差，所以现货线长期高于期货线属正常，两条线的差距就是<b>基差</b>，不是"贵了"。
+      <br><b>看什么：</b>四条线同向走＝真实供需在动；只有期货动、现货不跟＝资金面推动，不一定要跟着调价。</div></details>
   </div>
 
   <div class="chartcard">
@@ -151,34 +167,38 @@
       </div>
     </div>
     <div class="chart" id="c_durum"></div>
+    <details class="hint"><summary>怎么看这张图 · 口径与读法</summary>
+      <div class="hintbody"><b>断点和虚线不是缺数据：</b>新港杜兰一年只报几次价，加拿大 CWAD 也是季度节奏，
+      图上带圆点的孤立位置就是真实报价，虚线是把两次报价连起来，别当连续行情读。
+      <br><b>末端标「止于某日」＝该来源已超过 45 天没更新</b>，线画的是最后一次拿到的价，不代表今天还是这个价。
+      <br><b>杜兰比软麦贵是常态</b>（意面专用、产量小），两者不能直接比绝对值，要比就看下面那张比价图。</div></details>
   </div>
 
   <div class="chartcard">
     <div class="charthead">
-      <h2>现货基差 <span class="tag">FOB 现货 − CBOT 期货 · USD/吨</span></h2>
+      <h2>现货基差 <span class="tag">USD/吨</span></h2>
       <div class="btns" data-chart="basis">
         <button data-r="30">30天</button><button data-r="90">90天</button>
         <button data-r="365" class="on">1年</button><button data-r="0">全部</button>
       </div>
     </div>
     <div class="chart" id="c_basis"></div>
-    <div class="note" style="margin:2px 4px 10px">
-      基差走强（线往上）＝现货比盘面抗跌，出口需求还在；基差走弱＝盘面强于现货，多为资金推动。
-      这张图才是判断"现在该不该买"的关键，上面两张只说明"贵不贵"。
-    </div>
+    <details class="hint"><summary>怎么看这张图 · 口径与读法</summary>
+      <div class="hintbody">基差走强（线往上）＝现货比盘面抗跌，出口需求还在；基差走弱＝盘面强于现货，多为资金推动。
+      这张图才是判断"现在该不该买"的关键，上面两张只说明"贵不贵"。</div></details>
   </div>
 
   <div class="chartcard">
     <div class="charthead">
-      <h2>杜兰 / 软麦 比价 <span class="tag">博洛尼亚同市场现货 · 杜兰价 ÷ 软麦价 · 倍</span></h2>
+      <h2>杜兰 / 软麦 比价 <span class="tag">倍</span></h2>
       <div class="btns" data-chart="ratio">
         <button data-r="30">30天</button><button data-r="90">90天</button>
         <button data-r="365" class="on">1年</button><button data-r="0">全部</button>
       </div>
     </div>
     <div class="chart" id="c_ratio"></div>
-    <div class="note" style="margin:2px 4px 10px">
-      <b>怎么读：</b>同一个市场、同一币种相除，汇率和单位的影响自动消掉，剩下的纯粹是"杜兰比软麦贵多少"。
+    <details class="hint"><summary>怎么看这张图 · 口径与读法</summary>
+      <div class="hintbody"><b>怎么读：</b>同一个市场、同一币种相除，汇率和单位的影响自动消掉，剩下的纯粹是"杜兰比软麦贵多少"。
       1.10 = 杜兰只贵 10%；2.00 = 贵一倍。
       <br><b>为什么关键：</b>意大利面粉厂在两季之间可以互相替代——杜兰贵到一定程度，掺软麦（部分意面配方允许，需调整工艺与标签）
       就变得划算，替代需求会把杜兰压下来；反过来杜兰便宜时掺软麦省不出钱，杜兰需求刚性，跌幅往往已经充分。
@@ -187,58 +207,56 @@
       <b style="color:#9aa1ab">P50（≈1.32）＝十三年中枢</b>，比值围绕它来回摆；
       <b style="color:#0f9d58">P10（≈1.12）以下＝杜兰相对便宜区</b>，替代无利可图，多为底部。
       比值偏离中枢越远，往回归的压力越大。
-      <br><b>注意：</b>意大利官方报送滞后，本图末端只到 2026-05，看的是"结构性位置"，不是当期报价。
-    </div>
+      <br><b>注意：</b>意大利官方报送滞后，本图末端只到 2026-05，看的是"结构性位置"，不是当期报价。</div></details>
   </div>
 
-  <div class="sec"><b>橄榄油</b><em>欧盟产地价 · 突尼斯出口价 · 土耳其交易所价 · €/kg</em></div>
+  <div class="sec"><b>橄榄油</b><em>产地出厂价 · 出口参考价 · 到岸价 · USD/吨（原币并列）</em></div>
 
   <div class="chartcard">
     <div class="charthead">
-      <h2>特级初榨橄榄油走势 <span class="tag">€/kg · 三种口径：欧盟产地出厂价 / 突尼斯出口参考 / 土耳其国内交易所价</span></h2>
+      <h2>特级初榨橄榄油走势 <span class="tag">USD/吨</span></h2>
       <div class="btns" data-chart="olive">
         <button data-r="90">90天</button><button data-r="365" class="on">1年</button>
         <button data-r="1095">3年</button><button data-r="0">全部</button>
       </div>
     </div>
     <div class="chart" id="c_olive"></div>
-    <div class="note" style="margin:2px 4px 10px">
-      <b>怎么读：</b>西班牙哈恩是国际定价基准，意大利常年溢价（品质与品牌溢价，正常年份 €0.8–1.5/kg）。
+    <details class="hint"><summary>怎么看这张图 · 口径与读法</summary>
+      <div class="hintbody"><b>怎么读：</b>西班牙哈恩是国际定价基准，意大利常年溢价（品质与品牌溢价，正常年份 0.8–1.5 €/kg）。
       两条线靠拢＝意大利在补跌、过剩压力传导到位；价差扩大＝意大利供给仍紧，采购可优先看西班牙。
-      <br><b>为什么看 €/kg 不看美元：</b>产地报价本身就是欧元，折美元会把汇率波动混进价格信号里；
-      要算到岸成本时再看表格里的"折美元"列。
-    </div>
+      <br><b>两个单位各管什么：</b>USD/吨用来跨品种比到岸成本（一吨小麦 vs 一吨油，同一个尺子）；
+      但产地报价、合同谈判报的都是 €/kg，所以鼠标悬停时会同时给出两个数，别只盯美元——
+      欧元走强的那几天，美元价会涨而油脂本身没涨价。表格第四列保留原币，报价谈判以它为准。</div></details>
   </div>
 
   <div class="chartcard">
     <div class="charthead">
-      <h2>橄榄油价差 <span class="tag">€/kg · 两个判断"该不该买"的核心指标</span></h2>
+      <h2>橄榄油价差 <span class="tag">USD/吨</span></h2>
       <div class="btns" data-chart="gap">
         <button data-r="90">90天</button><button data-r="365" class="on">1年</button>
         <button data-r="1095">3年</button><button data-r="0">全部</button>
       </div>
     </div>
     <div class="chart" id="c_gap"></div>
-    <div class="note" style="margin:2px 4px 10px">
-      <b>① 西班牙 EVOO − 灯油（红线）：</b>同为哈恩出厂价，扣掉了汇率、运费、产地差异，剩下的纯粹是"精炼品质溢价"。
+    <details class="hint"><summary>怎么看这张图 · 口径与读法</summary>
+      <div class="hintbody"><b>① 西班牙 EVOO − 灯油（橙线）：</b>同为哈恩出厂价，扣掉了汇率、运费、产地差异，剩下的纯粹是"精炼品质溢价"。
       价差窄＝好油不紧缺、买方市场，可以压价；价差拉开＝优质油先被抢，灯油滞销，通常出现在减产年。
-      <br><b>② 意大利 − 西班牙（蓝线）：</b>产地选择依据。价差收敛到 €1 以内时，意大利油开始有性价比；
-      超过 €1.6 说明意大利供给紧张，要么改从西班牙采购，要么接受溢价锁定意大利产地。
-      <br>两条虚线是各自的历史中位数，偏离越远回归压力越大。
-    </div>
+      <br><b>② 意大利 − 西班牙（绿线）：</b>产地选择依据。价差收敛到约 1,100 USD/吨（≈1 €/kg）时，意大利油开始有性价比；
+      超过约 1,750 USD/吨（≈1.6 €/kg）说明意大利供给紧张，要么改从西班牙采购，要么接受溢价锁定意大利产地。
+      <br>两条虚线是各自的历史中位数，偏离越远回归压力越大。刻度按 USD/吨，括号里的 €/kg 是换算参考。</div></details>
   </div>
 
   <div class="card" style="margin-bottom:14px">
-    <div class="charthead"><h2>最新报价速览</h2><span class="tag">涨跌对比上一期数据 · 小麦折 USD/吨，橄榄油按 €/kg</span></div>
+    <div class="charthead"><h2>最新报价速览</h2><span class="tag">涨跌对比上一期 · 统一按 USD/吨，原币见第四列</span></div>
     <table>
       <thead><tr>
-        <th style="width:26%">品种 / 来源</th>
-        <th style="width:18%">市场</th>
-        <th class="num" style="width:16%">最新价<span class="u">原单位</span></th>
-        <th class="num" style="width:9%">涨跌<span class="u">原单位</span></th>
+        <th style="width:24%">品种 / 来源</th>
+        <th style="width:16%">市场</th>
+        <th class="num" style="width:15%">价格<span class="u">USD/吨</span></th>
+        <th class="num" style="width:13%">原币报价<span class="u">产地口径</span></th>
+        <th class="num" style="width:11%">涨跌<span class="u">USD/吨</span></th>
         <th class="num" style="width:8%">幅度<span class="u">%</span></th>
-        <th class="num" style="width:9%">折美元<span class="u">USD/吨</span></th>
-        <th style="width:14%">数据日期</th>
+        <th style="width:13%">数据日期</th>
       </tr></thead>
       <tbody>
 __TABLE__
@@ -254,17 +272,20 @@ __TABLE__
       博洛尼亚为意大利商品交易所一等品现货周报（欧元/吨）；TMO 为土耳其国家粮食局年度政策收购价（里拉/吨）。
       所有价格按当日汇率折算为 USD/吨 便于横向比较，实际成交以原币种报价为准。
       <br><b>橄榄油：</b>数据来自欧盟委员会 DG AGRI 周度价格表（olive-oil-market-prices），成员国官方报送的产地出厂价，
-      €/kg，每周四更新，最新一周通常滞后 3–7 天。西班牙哈恩是国际定价基准；意大利常年溢价，反映品质与品牌；
-      希腊、葡萄牙用于横向比价。<br>
-      <b>三个非欧盟口径要分开看：</b><br>
+      原始报价 €/kg，本页统一折成 USD/吨显示、原币并列在第四列，每周四更新，最新一周通常滞后 3–7 天。
+      西班牙哈恩是国际定价基准；意大利常年溢价，反映品质与品牌；希腊、葡萄牙用于横向比价。<br>
+      <b>四种口径别混着比：</b><br>
       · <b>突尼斯 Sfax</b>——出口参考价（FOB），ISMEA 采集、经 Mediterrolio 每周五汇总。出口价含出口商环节成本，
       通常略高于产地出厂价。<br>
       · <b>土耳其 Edremit</b>——TOBB（土耳其商品交易所联盟）注册的<b>国内成交价</b>，里拉计价按当日汇率折欧元。
       这是生产者在国内交易所拿到的价，<b>不是出口报价</b>：土耳其里拉贬值叠加国内通胀，这个数字常年高于地中海其他产地，
       但出口散装 FOB 报价通常明显低于它。拿它比价会高估土耳其油的成本，只能用来判断土耳其国内市场松紧。<br>
-      这三种都不能直接相减算套利空间，还要叠加海运、关税与精炼损耗。
-      表内"折美元"仅作横向比较，采购谈判请以 €/kg 为准——产地报价本身就是欧元，
-      折美元会把汇率波动混进价格信号。中国进口 HS 1509 最惠国税率 10%、增值税 9%，另需自动进口许可证。
+      · <b>摩洛哥</b>——欧盟海关报关统计（Eurostat Comext）里"摩洛哥 → 欧盟"的<b>CIF 到岸均价</b>，
+      用进口额÷进口量算出，含海运费与保险。<b>月度数据、滞后约 2 个月</b>，是所有产地唯一一份口径统一的官方对照：
+      摩洛哥、阿尔及利亚、埃及、叙利亚这些不在欧盟价格表里的国家，只能从海关数据看到它们的到岸价。<br>
+      这四种都不能直接相减算套利空间，还要叠加海运、关税与精炼损耗。
+      表内主显示统一为 USD/吨、第四列并列原币，横向比较看美元、谈判报价看原币——
+      产地报价本身就是欧元，美元价会跟着汇率漂。中国进口 HS 1509 最惠国税率 10%、增值税 9%，另需自动进口许可证。
       <br><b>两个读图陷阱：</b>① CBOT 报的是最近交割月合约，每两三个月换月一次，换月当天曲线会跳一下，
       那不是涨跌，是不同月份合约的价差（本页 2026-11 已从 12 月合约切到 2027 年 3 月合约）；
       ② 新港杜兰麦一年只报几次价，图上是几个孤立观测点加虚线连接，不能当连续行情看。
@@ -289,6 +310,20 @@ D.soft.concat(D.durum, D.olive, D.oliveGap).forEach((k,i)=>{ COLOR[k]=PALETTE[i%
 function fmt(v,d){ return (v==null||isNaN(v))?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d}); }
 function curSym(c){ return D.cur[c]||""; }
 
+/* 统一 Y 轴刻度：把上下界推到 1/2/5 的整数倍，再据此定分隔数，
+   避免出现 346、8,547、-17 这种"精确但难看"的刻度 */
+function niceAxis(lo,hi,target){
+  target=target||5;
+  if(lo==null||hi==null||!isFinite(lo)||!isFinite(hi)) return {min:null,max:null,splits:target};
+  if(hi===lo){ hi=lo+1; }
+  const raw=(hi-lo)/target;
+  const p=Math.pow(10,Math.floor(Math.log10(raw)));
+  const n=raw/p;
+  const st=(n<=1?1:n<=2?2:n<=5?5:10)*p;
+  const a=Math.floor(lo/st)*st, b=Math.ceil(hi/st)*st;
+  return {min:a, max:b, splits:Math.max(2,Math.round((b-a)/st))};
+}
+
 /* ---------- KPI ---------- */
 function kpi(){
   const box=document.getElementById("kpi");
@@ -301,22 +336,27 @@ function kpi(){
     const s=D.series[k]; if(!s) return "";
     const i=s.dates.length-1;
     if(i<0) return "";
-    const v=s.usd[i], p=s.native[i], prev=i>0?s.native[i-1]:null;
-    const chg=(prev!=null)?(p-prev):null, pct=(chg!=null&&prev&&prev!==0)?(chg/prev*100):null;
+    const v=s.usd[i], p=s.native[i];
+    const pv=i>0?s.usd[i-1]:null, pp=i>0?s.native[i-1]:null;
+    // 主显示统一 USD/吨；当期有折算值就用，涨跌另判断（上期没有就显示"—"，不混口径）
+    const useUSD = v!=null;
+    const cur = useUSD? v : p;
+    const prev = useUSD? pv : pp;
+    const chg=(prev!=null)?(cur-prev):null, pct=(chg!=null&&prev&&prev!==0)?(chg/prev*100):null;
     const cls=chg>0?"up":(chg<0?"down":"");
     const sgn=chg>0?"+":"";
-    // 橄榄油按 €/kg 主显示（行业习惯），折美元放到副行；价差没有折美元概念
+    const unitTxt = useUSD? "USD/吨" : nu(D.meta[k].unit);
     const olive=D.meta[k].comm==="olive";
-    const mainTxt=olive?fmt(p,2):fmt(v,0);
-    const unitTxt=olive?D.meta[k].unit:"USD/吨";
+    const mainTxt = useUSD? fmt(cur,0) : fmt(cur,2);
+    // 副行保留产地原币：橄榄油谈判报价就是 €/kg，折美元只是横向比较用
     let sub;
-    if(olive) sub = (v!=null ? `折 ${fmt(v,0)} USD/吨` : "价差指标 · 不折汇率");
-    else sub = `原价 ${curSym(D.meta[k].currency)}${fmt(p,2)}`;
+    if(olive) sub = (useUSD && p!=null) ? `${fmt(p,2)} ${D.meta[k].unit}` : "价差指标";
+    else sub = `原价 ${fmt(p,2)} ${nu(D.meta[k].unit)}`;
     return `<div class="card">
       <div class="lbl">${D.meta[k].name}</div>
       <div class="val">${mainTxt}<span>${unitTxt}</span></div>
       <div class="chg">
-        <span class="${cls}">${chg!=null?sgn+fmt(chg,2):"—"} ${D.meta[k].unit}</span>
+        <span class="${cls}">${chg!=null?sgn+fmt(chg,useUSD?0:2):"—"} ${unitTxt}</span>
         <span class="${cls}">${pct!=null?sgn+pct.toFixed(2)+"%":""}</span>
       </div>
       <div class="lbl" style="margin-top:4px">${s.dates[i]} · ${sub}</div>
@@ -343,6 +383,11 @@ function outliersOf(arr, thr){
 function shortOf(name){
   const k=Object.keys(D.meta).find(x=>D.meta[x].name===name);
   return (k && D.meta[k].short) ? D.meta[k].short : name;
+}
+function nu(u){ return (u||"").replace("/t","/吨"); }
+function unitOf(name){
+  const k=Object.keys(D.meta).find(x=>D.meta[x].name===name);
+  return (k && D.meta[k].unit) ? D.meta[k].unit : "";
 }
 
 function lastOf(keys){
@@ -422,12 +467,14 @@ function makeChart(elId, keys, rangeDays){
     ys.push(d[1]);
   }));
   markLines.forEach(m=>ys.push(m.yAxis));
-  let ymin=null, ymax=null;
-  if(ys.length){ ymin=Math.min.apply(null,ys); ymax=Math.max.apply(null,ys);
-    const span0=(ymax-ymin)||16;
-    ymin=Math.floor(ymin-span0*0.08); ymax=Math.ceil(ymax+span0*0.13); }
+  let ax={min:null,max:null,splits:6};
+  if(ys.length){
+    const lo=Math.min.apply(null,ys), hi=Math.max.apply(null,ys);
+    const pad=(hi-lo)*0.06||8;
+    ax=niceAxis(lo-pad, hi+pad, 8);
+  }
   ch.setOption({
-    grid:{left:56,right:24,top:44,bottom:56},
+    grid:{left:58,right:24,top:44,bottom:34},
     legend:{top:0,left:0,width:"76%",icon:"roundRect",itemWidth:11,itemHeight:7,
       itemGap:16,textStyle:{fontSize:11,color:"#6b7280"},
       formatter:shortOf},
@@ -455,12 +502,10 @@ function makeChart(elId, keys, rangeDays){
     xAxis:{type:"time", min:minD||undefined, axisLine:{lineStyle:{color:"#dfe3e8"}},
       axisLabel:{color:"#9aa1ab",fontSize:11}, splitLine:{show:false}},
     yAxis:{type:"value",
-      min:ymin, max:ymax, scale:true, axisLabel:{color:"#9aa1ab",fontSize:11},
+      min:ax.min, max:ax.max, splitNumber:ax.splits, axisLabel:{color:"#9aa1ab",fontSize:11},
       splitLine:{lineStyle:{color:"#f0f2f5"}},
       axisLine:{show:false}, axisTick:{show:false}},
-    dataZoom:[{type:"inside"},{type:"slider",height:16,bottom:12,
-      borderColor:"transparent",fillerColor:"rgba(31,78,121,.08)",
-      handleStyle:{color:"#1f4e79"},textStyle:{color:"#9aa1ab",fontSize:10}}],
+    dataZoom:[{type:"inside"}],
     series:series
   }, true);
   return ch;
@@ -515,10 +560,11 @@ function makeBasisChart(rangeDays){
   });
   const vals=[];
   series.forEach(sr=>sr.data.forEach(pt=>{ if(!minD||pt[0]>=minD) vals.push(pt[1]); }));
-  let ymin=null, ymax=null;
+  let ax={min:null,max:null,splits:5};
   if(vals.length){
-    ymin=Math.min.apply(null,vals); ymax=Math.max.apply(null,vals);
-    const pad=(ymax-ymin)*0.18||5; ymin=Math.floor(ymin-pad); ymax=Math.ceil(ymax+pad);
+    const lo=Math.min(0,Math.min.apply(null,vals)), hi=Math.max.apply(null,vals);
+    const pad=(hi-lo)*0.08||4;
+    ax=niceAxis(lo-pad, hi+pad, 8);
   }
   if(series.length){
     series[0].markLine={symbol:"none",silent:true,
@@ -526,7 +572,7 @@ function makeBasisChart(rangeDays){
         label:{formatter:"基差 0",position:"insideStartTop",fontSize:10,color:"#9aa1ab"}}]};
   }
   ch.setOption({
-    grid:{left:56,right:24,top:42,bottom:52},
+    grid:{left:58,right:24,top:42,bottom:34},
     legend:{top:0,left:0,width:"76%",icon:"roundRect",itemWidth:11,itemHeight:7,
       itemGap:16,textStyle:{fontSize:11,color:"#6b7280"}},
     tooltip:{
@@ -548,12 +594,10 @@ function makeBasisChart(rangeDays){
     xAxis:{type:"time", min:minD||undefined, axisLine:{lineStyle:{color:"#dfe3e8"}},
       axisLabel:{color:"#9aa1ab",fontSize:11}, splitLine:{show:false}},
     yAxis:{type:"value",
-      min:ymin, max:ymax, scale:true, axisLabel:{color:"#9aa1ab",fontSize:11},
+      min:ax.min, max:ax.max, splitNumber:ax.splits, axisLabel:{color:"#9aa1ab",fontSize:11},
       splitLine:{lineStyle:{color:"#f0f2f5"}},
       axisLine:{show:false}, axisTick:{show:false}},
-    dataZoom:[{type:"inside"},{type:"slider",height:16,bottom:12,
-      borderColor:"transparent",fillerColor:"rgba(31,78,121,.08)",
-      handleStyle:{color:"#1f4e79"},textStyle:{color:"#9aa1ab",fontSize:10}}],
+    dataZoom:[{type:"inside"}],
     series:series
   }, true);
   return ch;
@@ -636,14 +680,13 @@ function makeRatioChart(rangeDays){
   }];
 
   const vals=shown.map(p=>p[1]).concat([p10,p90]);
-  let ymin=Math.min.apply(null,vals), ymax=Math.max.apply(null,vals);
+  const lo=Math.min.apply(null,vals), hi=Math.max.apply(null,vals);
   // 下方多留一点：P10 标签要压在参考线下方，空间不够会被轴线和折线夹住
-  const sp=(ymax-ymin)||0.1;
-  ymin=Math.floor((ymin-Math.max(0.05,sp*0.2))*100)/100;
-  ymax=Math.ceil((ymax+Math.max(0.03,sp*0.1))*100)/100;
+  const sp=(hi-lo)||0.1;
+  const ax=niceAxis(lo-Math.max(0.03,sp*0.14), hi+Math.max(0.02,sp*0.07), 9);
 
   ch.setOption({
-    grid:{left:56,right:96,top:44,bottom:52},
+    grid:{left:58,right:96,top:44,bottom:34},
     legend:{top:0,left:0,itemWidth:14,itemHeight:8,textStyle:{fontSize:11,color:"#6b7280"}},
     graphic:[{
       type:"text", right:16, top:6,
@@ -670,18 +713,16 @@ function makeRatioChart(rangeDays){
     xAxis:{type:"time", min:minD||undefined, axisLine:{lineStyle:{color:"#dfe3e8"}},
       axisLabel:{color:"#9aa1ab",fontSize:11}, splitLine:{show:false}},
     yAxis:{type:"value",
-      min:ymin, max:ymax, scale:true, axisLabel:{color:"#9aa1ab",fontSize:11,formatter:v=>v.toFixed(2)},
+      min:ax.min, max:ax.max, splitNumber:ax.splits, axisLabel:{color:"#9aa1ab",fontSize:11,formatter:v=>v.toFixed(2)},
       splitLine:{lineStyle:{color:"#f0f2f5"}}, axisLine:{show:false}, axisTick:{show:false}},
-    dataZoom:[{type:"inside"},{type:"slider",height:16,bottom:12,
-      borderColor:"transparent",fillerColor:"rgba(31,78,121,.08)",
-      handleStyle:{color:"#1f4e79"},textStyle:{color:"#9aa1ab",fontSize:10}}],
+    dataZoom:[{type:"inside"}],
     series:series
   }, true);
   return ch;
 }
 
-/* 橄榄油价格图：用原币 €/kg 画。折美元会把汇率波动混进价格信号里，
-   而产地报价本身就是欧元，看原币才看得出"油贵了"还是"欧元贵了"。 */
+/* 橄榄油价格图：主坐标轴统一 USD/吨（与小麦同口径，跨品种能直接比到岸成本），
+   tooltip 同时给原币 €/kg——产地谈判报价就是欧元，两个数都得能看见。 */
 function makeNativeChart(elId, keys, rangeDays){
   const el=document.getElementById(elId);
   if(!charts[elId]) charts[elId]=echarts.init(el);
@@ -692,19 +733,25 @@ function makeNativeChart(elId, keys, rangeDays){
     const t=new Date(last); t.setDate(t.getDate()-rangeDays);
     minD=t.toISOString().slice(0,10);
   }
+  // 只要有一条序列有美元折算值，整张图就用美元刻度，避免两种口径混在一条轴上
+  const hasUSD=keys.some(k=>D.series[k] && (D.series[k].usd||[]).some(x=>x!=null));
+  const pick=s=>hasUSD?(s.usd||[]):s.native;
   const series=[];
   keys.forEach(k=>{
     const s=D.series[k]; if(!s) return;
-    const valid=s.dates.filter((d,i)=>s.native[i]!=null);
+    const vals=pick(s);
+    const valid=s.dates.filter((d,i)=>vals[i]!=null);
     if(!valid.length) return;
     const lastDate=valid[valid.length-1];
     const stale=daysBetween(lastDate,last)>45;
     const span=(new Date(s.dates[s.dates.length-1])-new Date(s.dates[0]))/86400000;
     const gap=span/Math.max(1,s.dates.length-1);
-    const thin=gap>10, sparse=gap>20;
+    // 不足 4 期的新接入源也按稀疏处理：点上加符号、线用虚线，别让两三个点连成一段假行情
+    const few=s.dates.length<4;
+    const thin=gap>10||few, sparse=gap>20;
     series.push({
       name:D.meta[k].name, type:"line", smooth:false,
-      symbol:"circle", symbolSize:sparse?7:(thin?4:3), showSymbol:(thin||sparse),
+      symbol:"circle", symbolSize:sparse?7:(thin?5:3), showSymbol:(thin||sparse),
       connectNulls:true,
       lineStyle:{width:1.8,color:COLOR[k],type:(stale||sparse)?"dashed":"solid",opacity:stale?0.8:1},
       itemStyle:{color:COLOR[k],opacity:stale?0.8:1},
@@ -712,7 +759,7 @@ function makeNativeChart(elId, keys, rangeDays){
       endLabel: stale?{show:true,formatter:shortOf(D.meta[k].name)+` 止于 ${lastDate.slice(5)}`,
         position:"bottom",distance:6,fontSize:10,color:COLOR[k],
         backgroundColor:"rgba(255,255,255,.88)",padding:[2,4],borderRadius:2}:undefined,
-      data:s.dates.map((d,i)=>[d,s.native[i]])
+      data:s.dates.map((d,i)=>[d,vals[i],s.native[i]])
     });
   });
   if(!series.length){
@@ -728,11 +775,15 @@ function makeNativeChart(elId, keys, rangeDays){
   let ymin=null,ymax=null;
   if(ys.length){
     ymin=Math.min.apply(null,ys); ymax=Math.max.apply(null,ys);
-    const pad=(ymax-ymin)*0.12||0.3;
-    ymin=Math.max(0,+(ymin-pad).toFixed(2)); ymax=+(ymax+pad).toFixed(2);
+    const pad=(ymax-ymin)*0.12||(hasUSD?300:0.3);
+    if(hasUSD){
+      ymin=Math.max(0,Math.round(ymin-pad)); ymax=Math.round(ymax+pad);
+    }else{
+      ymin=Math.max(0,+(ymin-pad).toFixed(2)); ymax=+(ymax+pad).toFixed(2);
+    }
   }
   ch.setOption({
-    grid:{left:52,right:24,top:42,bottom:52},
+    grid:{left:58,right:24,top:42,bottom:34},
     legend:{top:0,left:0,width:"76%",icon:"roundRect",itemWidth:11,itemHeight:7,itemGap:16,
       textStyle:{fontSize:11,color:"#6b7280"},formatter:shortOf},
     tooltip:{trigger:"axis",axisPointer:{type:"line",lineStyle:{color:"#c9ced6"}},
@@ -743,25 +794,26 @@ function makeNativeChart(elId, keys, rangeDays){
         let h=`<b>${ps[0].axisValue}</b>`;
         ps.forEach(p=>{
           if(p.seriesType!=="line"||p.value[1]==null) return;
-          h+=`<br>${p.marker}${p.seriesName}：<b>${fmt(p.value[1],2)}</b> €/kg`;
+          const nat=p.value[2], u=unitOf(p.seriesName);
+          h+=`<br>${p.marker}${p.seriesName}：<b>${fmt(p.value[1],hasUSD?0:2)}</b> ${hasUSD?"USD/吨":u}`;
+          if(hasUSD && nat!=null) h+=`<span style="color:#9aa1ab"> · ${fmt(nat,2)} ${u}</span>`;
         });
         return h;
       }},
     xAxis:{type:"time",min:minD||undefined,axisLine:{lineStyle:{color:"#dfe3e8"}},
       axisLabel:{color:"#9aa1ab",fontSize:11},splitLine:{show:false}},
-    yAxis:{type:"value",min:ymin,max:ymax,scale:true,
-      axisLabel:{color:"#9aa1ab",fontSize:11,formatter:v=>v.toFixed(1)},
+    yAxis:{type:"value",scale:true,splitNumber:5,
+      axisLabel:{color:"#9aa1ab",fontSize:11,
+        formatter:v=>hasUSD?Number(v).toLocaleString("en-US"):v.toFixed(1)},
       splitLine:{lineStyle:{color:"#f0f2f5"}},axisLine:{show:false},axisTick:{show:false}},
-    dataZoom:[{type:"inside"},{type:"slider",height:16,bottom:12,borderColor:"transparent",
-      fillerColor:"rgba(31,78,121,.08)",handleStyle:{color:"#1f4e79"},
-      textStyle:{color:"#9aa1ab",fontSize:10}}],
+    dataZoom:[{type:"inside"}],
     series:series
   },true);
   return ch;
 }
 
-/* 价差图：两条线的量级不同（西 EVOO−灯油约 0.4，意西价差约 1.4），
-   所以只在各自线上标历史中位数，不强行统一基准 */
+/* 价差图：两条线的量级不同（西 EVOO−灯油约 0.4 €/kg，意西价差约 1.4 €/kg），
+   所以只在各自线上标历史中位数，不强行统一基准。主刻度同样折 USD/吨，和上面几块图对齐。 */
 function makeGapChart(rangeDays){
   const el=document.getElementById("c_gap");
   if(!charts["c_gap"]) charts["c_gap"]=echarts.init(el);
@@ -773,18 +825,22 @@ function makeGapChart(rangeDays){
     const t=new Date(last); t.setDate(t.getDate()-rangeDays);
     minD=t.toISOString().slice(0,10);
   }
+  const hasUSD=keys.some(k=>D.series[k] && (D.series[k].usd||[]).some(x=>x!=null));
+  const pick=s=>hasUSD?(s.usd||[]):s.native;
+  const dec=hasUSD?0:2, unit=hasUSD?"USD/吨":"€/kg";
   const series=[]; const refs=[];
   keys.forEach(k=>{
     const s=D.series[k]; if(!s) return;
-    const pts=s.dates.map((d,i)=>[d,s.native[i]]).filter(pt=>pt[1]!=null);
+    const vals=pick(s);
+    const pts=s.dates.map((d,i)=>[d,vals[i],s.native[i]]).filter(pt=>pt[1]!=null);
     if(!pts.length) return;
     const med=quantile(pts.map(pt=>pt[1]),0.5);
     if(med!=null) refs.push({
-      yAxis:+med.toFixed(2),
+      yAxis:+med.toFixed(dec),
       lineStyle:{color:COLOR[k],type:"dashed",width:1,opacity:.55},
-      label:{formatter:shortOf(D.meta[k].name)+" 中位 "+med.toFixed(2),
-        position:"insideEndTop",fontSize:9.5,color:COLOR[k],
-        backgroundColor:"rgba(255,255,255,.9)",padding:[1,3],borderRadius:2}
+      label:{formatter:"中位 "+fmt(med,dec),
+        position:"insideStartTop",fontSize:9.5,color:COLOR[k],
+        backgroundColor:"#fff",padding:[1,4],borderRadius:2}
     });
     series.push({
       name:D.meta[k].name, type:"line", showSymbol:true, symbolSize:4, connectNulls:true,
@@ -801,12 +857,12 @@ function makeGapChart(rangeDays){
   let ymin=0, ymax=null;
   if(vals.length){
     ymax=Math.max.apply(null,vals);
-    const pad=(ymax-0)*0.16||0.2;
-    ymax=+(ymax+pad).toFixed(2);
+    const pad=(ymax-0)*0.16||(hasUSD?50:0.2);
+    ymax=hasUSD?Math.round(ymax+pad):+(ymax+pad).toFixed(2);
   }
   series[0].markLine={symbol:"none",silent:true,data:refs};
   ch.setOption({
-    grid:{left:52,right:24,top:42,bottom:52},
+    grid:{left:58,right:24,top:42,bottom:34},
     legend:{top:0,left:0,width:"76%",icon:"roundRect",itemWidth:11,itemHeight:7,itemGap:16,
       textStyle:{fontSize:11,color:"#6b7280"},formatter:shortOf},
     tooltip:{trigger:"axis",axisPointer:{type:"line",lineStyle:{color:"#c9ced6"}},
@@ -817,18 +873,18 @@ function makeGapChart(rangeDays){
         let h=`<b>${ps[0].axisValue}</b>`;
         ps.forEach(p=>{
           if(p.seriesType!=="line"||p.value[1]==null) return;
-          h+=`<br>${p.marker}${p.seriesName}：<b>${fmt(p.value[1],2)}</b> €/kg`;
+          h+=`<br>${p.marker}${p.seriesName}：<b>${fmt(p.value[1],dec)}</b> ${unit}`;
+          if(hasUSD && p.value[2]!=null) h+=`<span style="color:#9aa1ab"> · ${fmt(p.value[2],2)} €/kg</span>`;
         });
         return h;
       }},
     xAxis:{type:"time",min:minD||undefined,axisLine:{lineStyle:{color:"#dfe3e8"}},
       axisLabel:{color:"#9aa1ab",fontSize:11},splitLine:{show:false}},
-    yAxis:{type:"value",min:ymin,max:ymax,scale:true,
-      axisLabel:{color:"#9aa1ab",fontSize:11,formatter:v=>v.toFixed(1)},
+    yAxis:{type:"value",scale:true,splitNumber:5,
+      axisLabel:{color:"#9aa1ab",fontSize:11,
+        formatter:v=>hasUSD?Number(v).toLocaleString("en-US"):v.toFixed(1)},
       splitLine:{lineStyle:{color:"#f0f2f5"}},axisLine:{show:false},axisTick:{show:false}},
-    dataZoom:[{type:"inside"},{type:"slider",height:16,bottom:12,borderColor:"transparent",
-      fillerColor:"rgba(31,78,121,.08)",handleStyle:{color:"#1f4e79"},
-      textStyle:{color:"#9aa1ab",fontSize:10}}],
+    dataZoom:[{type:"inside"}],
     series:series
   },true);
   return ch;

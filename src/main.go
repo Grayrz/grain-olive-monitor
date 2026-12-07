@@ -101,6 +101,17 @@ func cmdDaily(cfg *Config, day string, noShot, refresh, doOpen bool) {
 			rec = newRec(src, last.Date, strconv.FormatFloat(last.Price, 'f', 2, 64),
 				fx, "ok", "欧盟橄榄油周报 · 报价周 "+last.Date)
 
+		case "comext":
+			// 欧盟海关进口统计：只有月度，取最近一个月作为当期值
+			cs, err := comextSeries(src)
+			if err != nil {
+				fail(err)
+				continue
+			}
+			last := cs[len(cs)-1]
+			rec = newRec(src, last.Date, strconv.FormatFloat(last.Price, 'f', 2, 64),
+				fx, "ok", "欧盟进口 CIF 到岸均价 · "+last.Date[:7]+" 月（海关数据，滞后约 2 个月）")
+
 		case "page":
 			rec = newRec(src, day, "", fx, "need_review", "页面需人工核对，见当日截图")
 
@@ -325,6 +336,13 @@ func cmdBackfill(cfg *Config, period string, refresh bool) {
 				continue
 			}
 			ser = olive[src.MemberState+"|"+src.MarketName+"|"+src.ProductGrp]
+		case "comext":
+			cs, err := comextSeries(src)
+			if err != nil {
+				logf("回补失败 %s: %v", src.Key, err)
+				continue
+			}
+			ser = cs
 		}
 		if len(ser) == 0 {
 			logf("回补 %-16s 无数据", src.Key)

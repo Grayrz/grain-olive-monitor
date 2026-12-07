@@ -156,9 +156,13 @@ func applyDerived(series map[string]*Series, cfg *Config) {
 			continue
 		}
 		bm := map[string]float64{}
+		bmUSD := map[string]float64{}
 		for i, d := range b.Dates {
 			if b.Native[i] != nil {
 				bm[d] = *b.Native[i]
+			}
+			if i < len(b.USD) && b.USD[i] != nil {
+				bmUSD[d] = *b.USD[i]
 			}
 		}
 		dst := series[sc.Key]
@@ -172,13 +176,26 @@ func applyDerived(series map[string]*Series, cfg *Config) {
 			}
 			v := *a.Native[i] - bv
 			vv := v
+			// 美元档价差直接由两条已折算序列相减，不再单独乘一次汇率
+			var usdPtr *float64
+			if i < len(a.USD) && a.USD[i] != nil {
+				if uv, ok := bmUSD[d]; ok {
+					u := *a.USD[i] - uv
+					usdPtr = &u
+				}
+			}
 			dst.Dates = append(dst.Dates, d)
 			dst.Native = append(dst.Native, &vv)
-			dst.USD = append(dst.USD, nil)
+			dst.USD = append(dst.USD, usdPtr)
 			dst.Status = append(dst.Status, "ok")
 			dst.Notes = append(dst.Notes, "派生 · "+a.Name+" − "+b.Name)
 		}
 	}
+}
+
+// unitDisp 把 "USD/t" 这类英文单位统一成中文写法，避免同页出现 USD/t 与 USD/吨 两种写法
+func unitDisp(u string) string {
+	return strings.Replace(u, "/t", "/吨", 1)
 }
 
 func buildTable(series map[string]*Series, cfg *Config) string {
@@ -189,7 +206,7 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 		olive bool
 	}{
 		{"小麦 · 软麦与杜兰麦", false},
-		{"橄榄油 · 产地批发价与出口参考（€/kg）", true},
+		{"橄榄油 · 产地价 / 出口价 / 到岸价（USD/吨，原币并列）", true},
 	}
 	for _, g := range groups {
 		has := false
@@ -215,9 +232,18 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 			continue
 		}
 		i := len(v.Dates) - 1
+		// 主价格统一 USD/吨：只要当期有折算值就用。
+		// 涨跌另算——只有上一期也有美元值时才比，否则宁可显示"—"也不混口径。
+		hasCurUSD := i < len(v.USD) && v.USD[i] != nil
+		canChg := hasCurUSD && i > 0 && v.USD[i-1] != nil
 		cur := v.Native[i]
 		var prev *float64
-		if i > 0 {
+		switch {
+		case canChg:
+			cur, prev = v.USD[i], v.USD[i-1]
+		case hasCurUSD:
+			cur = v.USD[i] // 单点序列（如手工录入、刚接入的新源）也要显示美元
+		case i > 0:
 			prev = v.Native[i-1]
 		}
 		if cur == nil {
@@ -227,6 +253,11 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 					"<td class='num'>—</td><td class='num'>—</td>"+
 					"<td class='muted nowrap'>%s</td></tr>\n", s.Name, s.Market, v.Dates[i]))
 			continue
+		}
+		mainUnit := "USD/吨"
+		mainDec := 0
+		if !hasCurUSD {
+			mainUnit, mainDec = s.Unit, 2
 		}
 		var chg, pct *float64
 		cls, sign := "", ""
@@ -277,11 +308,14 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 		}
 		sb.WriteString(fmt.Sprintf(
 			"<tr><td><b>%s</b> %s</td><td class='muted'>%s</td>"+
-				"<td class='num'>%s <span class='unit'>%s</span></td>"+
+				"<td class='num'><b>%s</b><span class='unit'>%s</span></td>"+
+				"<td class='num muted'>%s<span class='unit'>%s</span></td>"+
 				"<td class='num'>%s</td><td class='num'>%s</td>"+
-				"<td class='num'>%s</td><td class='muted nowrap'>%s</td></tr>\n",
-			s.Name, tag, s.Market, fmtNum(cur, 2), s.Unit,
-			chgTxt, pctTxt, fmtNum(v.USD[i], 0), fresh))
+				"<td class='muted nowrap'>%s</td></tr>\n",
+			s.Name, tag, s.Market,
+			fmtNum(cur, mainDec), mainUnit,
+			fmtNum(v.Native[i], 2), unitDisp(s.Unit),
+			chgTxt, pctTxt, fresh))
 		}
 	}
 	return sb.String()
