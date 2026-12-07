@@ -18,6 +18,7 @@
 
 import csv
 import html
+import json
 import os
 import smtplib
 import ssl
@@ -93,6 +94,20 @@ def to_float(v):
         return None
 
 
+def configured_keys():
+    """读 config/sources.json，拿到当前启用的品种。
+    prices.csv 是只追加的历史流水，删掉的源其旧行还在里面，
+    不按配置过滤的话，邮件会把已经下线的品种又列出来。"""
+    try:
+        with open(os.path.join(ROOT, "config", "sources.json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+        keys = {s.get("key") for s in cfg.get("sources", []) if s.get("enabled", True)}
+        keys.discard(None)
+        return keys
+    except Exception:
+        return None
+
+
 def build_view(rows):
     """每个品种取最新一条，并算出与上一条的变动。"""
     by_key = {}
@@ -101,6 +116,11 @@ def build_view(rows):
         if not k:
             continue
         by_key.setdefault(k, []).append(r)
+
+    allowed = configured_keys()
+    if allowed:
+        keep = allowed | {d[0] for d in DERIVED}
+        by_key = {k: v for k, v in by_key.items() if k in keep}
 
     out = []
     keys = (
@@ -404,13 +424,21 @@ def main():
         text = "[注意] 本次自动采集未正常完成，以下为上一次成功抓到的数据。\n\n" + text
     html_body = build_html(view, site_url, today, warn)
 
-    # 去重：周一有两档定时（08:30 主、11:30 补偿），
-    # 主档成功发出并写标记后，补偿档读到同一日期就不再重复发。
+    # 去重：周一主档 08:17、补偿档 11:47，周二还有一档兜底。
+    # 只要最近 3 天内发过，就认为"本周已发"，后面的档位一律跳过。
+    # 用 3 天窗口而不是"等于今天"，是为了让周二的兜底档
+    # 在周一已成功发信时也能安静跳过，不至于重复打扰。
     if os.environ.get("FORCE_SEND") != "1":
         try:
             with open(SENT_MARK, encoding="utf-8") as f:
-                if f.read().strip() == today.isoformat():
-                    print(f"{today} 的周报已经发过了，本次跳过（见 data/.mail-sent）")
+                last = f.read().strip()
+            if last:
+                try:
+                    gap = (today - date.fromisoformat(last)).days
+                except ValueError:
+                    gap = None
+                if gap is not None and 0 <= gap <= 3:
+                    print(f"{last} 已发过（{gap} 天前），本周不重复发送（见 data/.mail-sent）")
                     return 0
         except FileNotFoundError:
             pass
