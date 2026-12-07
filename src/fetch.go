@@ -116,6 +116,17 @@ func cnbcHistory(symbol, period string) ([]Point, error) {
 	return out, nil
 }
 
+// cleanHTMLNote 把匹配片段做成能直接显示的说明文字：
+// 去掉 <strong> 这类标签和实体，避免看板上出现 "avg <strong>€3.15"。
+var htmlTagRe = regexp.MustCompile(`<[^>]*>`)
+
+func cleanHTMLNote(s string) string {
+	s = htmlTagRe.ReplaceAllString(s, " ")
+	s = strings.ReplaceAll(s, "&amp;", "&")
+	s = strings.ReplaceAll(s, "&nbsp;", " ")
+	return strings.Join(strings.Fields(s), " ")
+}
+
 // scrapePrice 从普通网页里按「锚点 + 正则」抠出一个价格。
 // 用于没有公开接口、只能读页面的来源（如突尼斯出口价）。
 func scrapePrice(src Source) (float64, string, error) {
@@ -154,7 +165,7 @@ func scrapePrice(src Source) (float64, string, error) {
 	if err != nil || v <= 0 || v > 1000 {
 		return 0, "", fmt.Errorf("价格异常: %s", m[1])
 	}
-	return v, strings.TrimSpace(m[0]), nil
+	return v, cleanHTMLNote(m[0]), nil
 }
 
 // scrapeIndexed 周报类页面专用：先抓列表页找出最新一期，再进详情页按锚点取出
