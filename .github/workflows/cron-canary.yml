@@ -1,0 +1,10 @@
+name: cron-canary
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "cron fired at $(date -u +%FT%TZ) event=${{ github.event_name }} cron=${{ github.event.schedule }}"
