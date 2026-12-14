@@ -36,6 +36,7 @@ type Series struct {
 	Grade    string     `json:"grade"`
 	Role     string     `json:"role"`
 	Comm     string     `json:"comm"`
+	Kind     string     `json:"kind"`
 	Unit     string     `json:"unit"`
 	Currency string     `json:"currency"`
 	Dates    []string   `json:"dates"`
@@ -90,7 +91,7 @@ func buildSeries(rows []Row, cfg *Config) map[string]*Series {
 	order := []string{}
 	for _, s := range cfg.Sources {
 		out[s.Key] = &Series{Name: s.Name, Market: s.Market, Grade: s.Grade,
-			Role: s.Role, Comm: s.Commodity, Unit: s.Unit, Currency: s.Currency}
+			Role: s.Role, Comm: s.Commodity, Kind: s.Kind, Unit: s.Unit, Currency: s.Currency}
 		order = append(order, s.Key)
 	}
 	type cell struct {
@@ -225,97 +226,104 @@ func buildTable(series map[string]*Series, cfg *Config) string {
 				continue
 			}
 			v := series[s.Key]
-		if v == nil || len(v.Dates) == 0 {
-			sb.WriteString(fmt.Sprintf(
-				"<tr class='empty'><td><b>%s</b></td><td>%s</td><td colspan='5'>暂无数据</td></tr>\n",
-				s.Name, s.Market))
-			continue
-		}
-		i := len(v.Dates) - 1
-		// 主价格统一 USD/吨：只要当期有折算值就用。
-		// 涨跌另算——只有上一期也有美元值时才比，否则宁可显示"—"也不混口径。
-		hasCurUSD := i < len(v.USD) && v.USD[i] != nil
-		canChg := hasCurUSD && i > 0 && v.USD[i-1] != nil
-		cur := v.Native[i]
-		var prev *float64
-		switch {
-		case canChg:
-			cur, prev = v.USD[i], v.USD[i-1]
-		case hasCurUSD:
-			cur = v.USD[i] // 单点序列（如手工录入、刚接入的新源）也要显示美元
-		case i > 0:
-			prev = v.Native[i-1]
-		}
-		if cur == nil {
-			sb.WriteString(fmt.Sprintf(
-				"<tr><td><b>%s</b></td><td class='muted'>%s</td>"+
-					"<td class='num future'>待人工核对</td><td class='num'>—</td>"+
-					"<td class='num'>—</td><td class='num'>—</td>"+
-					"<td class='muted nowrap'>%s</td></tr>\n", s.Name, s.Market, v.Dates[i]))
-			continue
-		}
-		mainUnit := "USD/吨"
-		mainDec := 0
-		if !hasCurUSD {
-			mainUnit, mainDec = s.Unit, 2
-		}
-		var chg, pct *float64
-		cls, sign := "", ""
-		if prev != nil {
-			c := *cur - *prev
-			chg = &c
-			if *prev != 0 {
-				p := c / *prev * 100
-				pct = &p
+			if v == nil || len(v.Dates) == 0 {
+				sb.WriteString(fmt.Sprintf(
+					"<tr class='empty'><td><b>%s</b></td><td>%s</td><td colspan='5'>暂无数据</td></tr>\n",
+					s.Name, s.Market))
+				continue
 			}
-			if c > 0 {
-				cls, sign = "up", "+"
-			} else if c < 0 {
-				cls = "down"
+			i := len(v.Dates) - 1
+			// 主价格统一 USD/吨：只要当期有折算值就用。
+			// 涨跌另算——只有上一期也有美元值时才比，否则宁可显示"—"也不混口径。
+			hasCurUSD := i < len(v.USD) && v.USD[i] != nil
+			canChg := hasCurUSD && i > 0 && v.USD[i-1] != nil
+			cur := v.Native[i]
+			var prev *float64
+			switch {
+			case canChg:
+				cur, prev = v.USD[i], v.USD[i-1]
+			case hasCurUSD:
+				cur = v.USD[i] // 单点序列（如手工录入、刚接入的新源）也要显示美元
+			case i > 0:
+				prev = v.Native[i-1]
 			}
-		}
-		chgTxt := "—"
-		if chg != nil {
-			chgTxt = fmt.Sprintf("<span class='%s'>%s%s</span>", cls, sign, fmtNum(chg, 2))
-		}
-		pctTxt := "—"
-		if pct != nil {
-			pctTxt = fmt.Sprintf("<span class='%s'>%s%.2f%%</span>", cls, sign, *pct)
-		}
-		dt, err := time.Parse("2006-01-02", v.Dates[i])
-		gap := 999
-		if err == nil {
-			gap = int(today.Sub(dt).Hours() / 24)
-		}
-		// 日期与"滞后多少天"分两行：挤在一行会把最后一列顶出纸面（纵向打印时尤其明显）
-		var fresh string
-		switch {
-		case gap >= 30:
-			fresh = fmt.Sprintf("<span class='stale'>%s</span><span class='lag'>滞后 %d 天</span>", v.Dates[i], gap)
-		case gap >= 9:
-			fresh = fmt.Sprintf("<span class='mild'>%s</span><span class='lag'>%d 天前</span>", v.Dates[i], gap)
-		default:
-			fresh = fmt.Sprintf("<span class='fresh'>%s</span>", v.Dates[i])
-		}
-		tag := ""
-		switch s.Role {
-		case "policy_floor":
-			tag = "<span class='pill'>政策价</span>"
-		case "crosscheck":
-			tag = "<span class='pill gray'>交叉验证</span>"
-		case "spread":
-			tag = "<span class='pill blue'>价差</span>"
-		}
-		sb.WriteString(fmt.Sprintf(
-			"<tr><td><b>%s</b> %s</td><td class='muted'>%s</td>"+
-				"<td class='num'><b>%s</b><span class='unit'>%s</span></td>"+
-				"<td class='num muted'>%s<span class='unit'>%s</span></td>"+
-				"<td class='num'>%s</td><td class='num'>%s</td>"+
-				"<td class='muted nowrap'>%s</td></tr>\n",
-			s.Name, tag, s.Market,
-			fmtNum(cur, mainDec), mainUnit,
-			fmtNum(v.Native[i], 2), unitDisp(s.Unit),
-			chgTxt, pctTxt, fresh))
+			if cur == nil {
+				sb.WriteString(fmt.Sprintf(
+					"<tr><td><b>%s</b></td><td class='muted'>%s</td>"+
+						"<td class='num future'>待人工核对</td><td class='num'>—</td>"+
+						"<td class='num'>—</td><td class='num'>—</td>"+
+						"<td class='muted nowrap'>%s</td></tr>\n", s.Name, s.Market, v.Dates[i]))
+				continue
+			}
+			mainUnit := "USD/吨"
+			mainDec := 0
+			if !hasCurUSD {
+				mainUnit, mainDec = s.Unit, 2
+			}
+			var chg, pct *float64
+			cls, sign := "", ""
+			if prev != nil {
+				c := *cur - *prev
+				chg = &c
+				if *prev != 0 {
+					p := c / *prev * 100
+					pct = &p
+				}
+				if c > 0 {
+					cls, sign = "up", "+"
+				} else if c < 0 {
+					cls = "down"
+				}
+			}
+			chgTxt := "—"
+			if chg != nil {
+				chgTxt = fmt.Sprintf("<span class='%s'>%s%s</span>", cls, sign, fmtNum(chg, 2))
+			}
+			pctTxt := "—"
+			if pct != nil {
+				pctTxt = fmt.Sprintf("<span class='%s'>%s%.2f%%</span>", cls, sign, *pct)
+			}
+			dt, err := time.Parse("2006-01-02", v.Dates[i])
+			gap := 999
+			if err == nil {
+				gap = int(today.Sub(dt).Hours() / 24)
+			}
+			// 日期与"滞后多少天"分两行：挤在一行会把最后一列顶出纸面（纵向打印时尤其明显）
+			var fresh string
+			switch {
+			case gap >= 30:
+				fresh = fmt.Sprintf("<span class='stale'>%s</span><span class='lag'>滞后 %d 天</span>", v.Dates[i], gap)
+			case gap >= 9:
+				fresh = fmt.Sprintf("<span class='mild'>%s</span><span class='lag'>%d 天前</span>", v.Dates[i], gap)
+			default:
+				fresh = fmt.Sprintf("<span class='fresh'>%s</span>", v.Dates[i])
+			}
+			tag := ""
+			if s.Tag != "" {
+				tag = "<span class='pill gray'>" + s.Tag + "</span>"
+			}
+			switch s.Role {
+			case "policy_floor":
+				tag = "<span class='pill'>政策价</span>"
+			case "crosscheck":
+				if s.Kind == "pinksheet" {
+					tag = "<span class='pill gray'>月度</span>"
+				} else {
+					tag = "<span class='pill gray'>交叉验证</span>"
+				}
+			case "spread":
+				tag = "<span class='pill blue'>价差</span>"
+			}
+			sb.WriteString(fmt.Sprintf(
+				"<tr><td><b>%s</b> %s</td><td class='muted'>%s</td>"+
+					"<td class='num'><b>%s</b><span class='unit'>%s</span></td>"+
+					"<td class='num muted'>%s<span class='unit'>%s</span></td>"+
+					"<td class='num'>%s</td><td class='num'>%s</td>"+
+					"<td class='muted nowrap'>%s</td></tr>\n",
+				s.Name, tag, s.Market,
+				fmtNum(cur, mainDec), mainUnit,
+				fmtNum(v.Native[i], 2), unitDisp(s.Unit),
+				chgTxt, pctTxt, fresh))
 		}
 	}
 	return sb.String()
@@ -412,7 +420,7 @@ func buildDashboard(cfg *Config) error {
 
 	// KPI 四张卡跨两个品种：前两张看小麦，后两张看橄榄油
 	kpiKeys := []string{}
-	for _, k := range []string{"cbot_srw", "eu_rouen_soft", "olive_es_jaen_evo", "olive_it_es_gap"} {
+	for _, k := range []string{"cbot_srw", "fr_rouen_soft", "olive_es_jaen_evo", "olive_it_es_gap"} {
 		if _, ok := live[k]; ok {
 			kpiKeys = append(kpiKeys, k)
 		}

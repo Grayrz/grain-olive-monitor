@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"encoding/csv"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -107,8 +108,8 @@ func readXlsxSheet(file, sheetName string) ([][]string, error) {
 	if b, err := read("xl/sharedStrings.xml"); err == nil {
 		var sst struct {
 			SI []struct {
-				T  string `xml:"t"`
-				R  []struct {
+				T string `xml:"t"`
+				R []struct {
 					T string `xml:"t"`
 				} `xml:"r"`
 			} `xml:"si"`
@@ -208,6 +209,225 @@ func readXlsxSheet(file, sheetName string) ([][]string, error) {
 		rows = append(rows, line)
 	}
 	return rows, nil
+}
+
+// ---------------------------------------------------------------------------
+// 欧盟农产品数据门户 API（谷物现货周报）
+//
+// 官方 JSON 接口：https://api.tech.ec.europa.eu/agrifood/api/cereal/prices
+// 返回全体成员国的逐周现货价（约 20 万条、1.5MB），比原来的 39MB zip 快得多，
+// 也更稳定。文档见 https://api.tech.ec.europa.eu/agrifood/v3/api-docs
+// ---------------------------------------------------------------------------
+
+type agriPriceRec struct {
+	MemberStateCode string `json:"memberStateCode"`
+	MarketName      string `json:"marketName"`
+	ProductName     string `json:"productName"`
+	StageName       string `json:"stageName"`
+	Price           string `json:"price"`
+	BeginDate       string `json:"beginDate"`
+	EndDate         string `json:"endDate"`
+}
+
+// parseEUPrice 解析 "€1.234,56" / "€240,92" 这类欧洲写法的金额
+func parseEUPrice(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	s = strings.NewReplacer("€", "", "$", "", "\u00a0", "", " ", "").Replace(s)
+	if strings.Contains(s, ",") { // 逗号是小数点，点是千分位
+		s = strings.ReplaceAll(s, ".", "")
+		s = strings.ReplaceAll(s, ",", ".")
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v <= 0 {
+		return 0, false
+	}
+	return v, true
+}
+
+// parseDMY "23/11/2026" -> "2026-11-23"
+func parseDMY(s string) string {
+	t, err := time.Parse("02/01/2006", strings.TrimSpace(s))
+	if err != nil {
+		return ""
+	}
+	return t.Format("2006-01-02")
+}
+
+// agriCerealPrices 拉欧盟谷物价格 API -> {"国家|市场|产品|环节": 序列}
+func agriCerealPrices(cfg *Config, force bool) (map[string][]Point, error) {
+	p := filepath.Join(cacheDir, "agri_cereal.json")
+	if force || !cacheFresh(p, cfg.Cache.RefreshDays) {
+		logf("更新欧盟谷物价格 API（约 1.5MB）…")
+		u := cfg.Cache.AgriAPI
+		if u == "" {
+			u = "https://api.tech.ec.europa.eu/agrifood/api/cereal/prices"
+		}
+		b, err := httpBytes(u, 5*time.Minute)
+		if err != nil || len(b) < 200000 || !json.Valid(b) {
+			if _, statErr := os.Stat(p); statErr == nil {
+				logf("  API 下载失败，改用本地缓存继续")
+			} else {
+				if err == nil {
+					err = fmt.Errorf("返回内容不完整（%d 字节）", len(b))
+				}
+				return nil, fmt.Errorf("谷物价格 API 下载失败: %v", err)
+			}
+		} else if err := os.WriteFile(p, b, 0644); err != nil {
+			logf("  缓存写入失败: %v", err)
+		}
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	var recs []agriPriceRec
+	if err := json.Unmarshal(b, &recs); err != nil {
+		return nil, fmt.Errorf("谷物价格 API 内容解析失败: %v", err)
+	}
+	type cell struct {
+		date  string
+		price float64
+	}
+	seen := map[string]map[string]float64{}
+	for _, r := range recs {
+		v, ok := parseEUPrice(r.Price)
+		if !ok {
+			continue
+		}
+		d := parseDMY(r.BeginDate)
+		if d == "" {
+			continue
+		}
+		k := r.MemberStateCode + "|" + r.MarketName + "|" + r.ProductName + "|" + r.StageName
+		if seen[k] == nil {
+			seen[k] = map[string]float64{}
+		}
+		seen[k][d] = v
+	}
+	out := map[string][]Point{}
+	for k, days := range seen {
+		ser := make([]Point, 0, len(days))
+		for d, v := range days {
+			ser = append(ser, Point{d, v})
+		}
+		sort.Slice(ser, func(a, b int) bool { return ser[a].Date < ser[b].Date })
+		out[k] = ser
+	}
+	logf("  谷物 API：%d 个市场组合，最新报价周 %s", len(out), latestDate(out))
+	return out, nil
+}
+
+func latestDate(m map[string][]Point) string {
+	best := ""
+	for _, ser := range m {
+		if n := len(ser); n > 0 && ser[n-1].Date > best {
+			best = ser[n-1].Date
+		}
+	}
+	return best
+}
+
+// pickAgriSeries 先按「国家|市场|产品|环节」精确匹配；环节对不上时，
+// 退回同国家+市场+产品下数据最长的那个环节（防止官方改了环节措辞就断供）。
+func pickAgriSeries(m map[string][]Point, s Source) []Point {
+	k := s.MemberState + "|" + s.MarketName + "|" + s.ProductName + "|" + s.StageName
+	if ser, ok := m[k]; ok && len(ser) > 0 {
+		return ser
+	}
+	pre := s.MemberState + "|" + s.MarketName + "|" + s.ProductName + "|"
+	var best []Point
+	for key, ser := range m {
+		if strings.HasPrefix(key, pre) && len(ser) > len(best) {
+			best = ser
+		}
+	}
+	return best
+}
+
+// ---------------------------------------------------------------------------
+// 世界银行商品价格月报（Pink Sheet）
+//
+// 欧盟委员会的世界谷物价格周报（circabc .../cereals-world-prices.xlsx）已下线，
+// 官方未提供替代接口。美湾软红冬麦 FOB 改用世行 Pink Sheet 的 "Wheat, US SRW"
+// ——同为墨西哥湾 FOB、美元/吨，只是频率为月度。
+// ---------------------------------------------------------------------------
+
+func pinkSheetPrices(cfg *Config, force bool) (map[string][]Point, error) {
+	p := filepath.Join(cacheDir, "wb_pinksheet.xlsx")
+	if force || !cacheFresh(p, cfg.Cache.RefreshDays) {
+		logf("更新世界银行商品价格月报（Pink Sheet）…")
+		tmp := p + ".tmp"
+		if err := download(cfg.Cache.PinkSheet, tmp, 300000); err != nil {
+			if _, statErr := os.Stat(p); statErr != nil {
+				return nil, fmt.Errorf("世行价格表下载失败: %v", err)
+			}
+			logf("  下载失败，改用本地缓存继续")
+		} else if err := os.Rename(tmp, p); err != nil {
+			logf("  缓存替换失败: %v", err)
+		}
+	}
+	rows, err := readXlsxSheet(p, "Monthly Prices")
+	if err != nil {
+		return nil, err
+	}
+	hi := -1
+	for i, r := range rows {
+		for _, c := range r {
+			if c == "Wheat, US SRW" {
+				hi = i
+				break
+			}
+		}
+		if hi >= 0 {
+			break
+		}
+	}
+	if hi < 0 {
+		return nil, fmt.Errorf("世行价格表里找不到「Wheat, US SRW」列")
+	}
+	cols := map[string]int{}
+	for j, c := range rows[hi] {
+		if c != "" {
+			cols[c] = j
+		}
+	}
+	out := map[string][]Point{}
+	for _, r := range rows[hi+1:] {
+		if len(r) == 0 {
+			continue
+		}
+		m := strings.TrimSpace(r[0]) // "2026M11"
+		if len(m) != 7 || m[4] != 'M' {
+			continue
+		}
+		y, err1 := strconv.Atoi(m[:4])
+		mo, err2 := strconv.Atoi(m[5:])
+		if err1 != nil || err2 != nil || mo < 1 || mo > 12 {
+			continue
+		}
+		// 记在该月最后一天，避免月度点插进周度序列中间造成锯齿
+		last := time.Date(y, time.Month(mo)+1, 0, 0, 0, 0, 0, time.UTC)
+		if last.Year() < 2016 { // 图表最长看 5 年，更早的月度点只会把横轴拉长
+			continue
+		}
+		d := last.Format("2006-01-02")
+		for name, j := range cols {
+			if j >= len(r) || strings.TrimSpace(r[j]) == "" {
+				continue
+			}
+			if v, err := strconv.ParseFloat(strings.TrimSpace(r[j]), 64); err == nil && v > 0 {
+				out[name] = append(out[name], Point{d, v})
+			}
+		}
+	}
+	for k := range out {
+		sort.Slice(out[k], func(a, b int) bool { return out[k][a].Date < out[k][b].Date })
+	}
+	logf("  世行月报：%d 个序列，最新月 %s", len(out), latestDate(out))
+	return out, nil
 }
 
 // worldPrices 读欧盟世界谷物价格表 -> {列名: 序列}

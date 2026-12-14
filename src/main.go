@@ -23,7 +23,9 @@ func cmdDaily(cfg *Config, day string, noShot, refresh, doOpen bool) {
 	var world map[string][]Point
 	var ms map[string][]Point
 	var olive map[string][]Point
-	var worldErr, msErr, oliveErr error
+	var agri map[string][]Point
+	var pink map[string][]Point
+	var worldErr, msErr, oliveErr, agriErr, pinkErr error
 
 	logf("=== 开始采集 %s ===", day)
 	for _, src := range cfg.Sources {
@@ -83,6 +85,40 @@ func cmdDaily(cfg *Config, day string, noShot, refresh, doOpen bool) {
 			last := ser[len(ser)-1]
 			rec = newRec(src, last.Date, strconv.FormatFloat(last.Price, 'f', 2, 64),
 				fx, "ok", "欧盟官方现货周报 · 报价周 "+last.Date)
+
+		case "agri_api":
+			if agri == nil && agriErr == nil {
+				agri, agriErr = agriCerealPrices(cfg, refresh)
+			}
+			if agriErr != nil {
+				fail(agriErr)
+				continue
+			}
+			ser := pickAgriSeries(agri, src)
+			if len(ser) == 0 {
+				fail(fmt.Errorf("API 里无该市场：%s/%s/%s", src.MemberState, src.MarketName, src.ProductName))
+				continue
+			}
+			last := ser[len(ser)-1]
+			rec = newRec(src, last.Date, strconv.FormatFloat(last.Price, 'f', 2, 64),
+				fx, "ok", "欧盟农产品数据门户 · 报价周 "+last.Date)
+
+		case "pinksheet":
+			if pink == nil && pinkErr == nil {
+				pink, pinkErr = pinkSheetPrices(cfg, refresh)
+			}
+			if pinkErr != nil {
+				fail(pinkErr)
+				continue
+			}
+			ser := pink[src.Column]
+			if len(ser) == 0 {
+				fail(fmt.Errorf("世行月报无此列：%s", src.Column))
+				continue
+			}
+			last := ser[len(ser)-1]
+			rec = newRec(src, last.Date, strconv.FormatFloat(last.Price, 'f', 2, 64),
+				fx, "ok", "世行 Pink Sheet · "+last.Date[:7]+"（月度，FOB 墨西哥湾）")
 
 		case "eu_olive":
 			if olive == nil && oliveErr == nil {
@@ -292,7 +328,9 @@ func cmdBackfill(cfg *Config, period string, refresh bool) {
 	var world map[string][]Point
 	var ms map[string][]Point
 	var olive map[string][]Point
-	var worldErr, msErr, oliveErr error
+	var agri map[string][]Point
+	var pink map[string][]Point
+	var worldErr, msErr, oliveErr, agriErr, pinkErr error
 	n := 0
 	logf("=== 回补历史数据 ===")
 	for _, src := range cfg.Sources {
@@ -327,6 +365,24 @@ func cmdBackfill(cfg *Config, period string, refresh bool) {
 				continue
 			}
 			ser = ms[src.MemberState+"|"+src.ProductGrp+"|"+src.MarketName]
+		case "agri_api":
+			if agri == nil && agriErr == nil {
+				agri, agriErr = agriCerealPrices(cfg, refresh)
+			}
+			if agriErr != nil {
+				logf("回补失败 %s: %v", src.Key, agriErr)
+				continue
+			}
+			ser = pickAgriSeries(agri, src)
+		case "pinksheet":
+			if pink == nil && pinkErr == nil {
+				pink, pinkErr = pinkSheetPrices(cfg, refresh)
+			}
+			if pinkErr != nil {
+				logf("回补失败 %s: %v", src.Key, pinkErr)
+				continue
+			}
+			ser = pink[src.Column]
 		case "eu_olive":
 			if olive == nil && oliveErr == nil {
 				olive, oliveErr = olivePrices(cfg, refresh)

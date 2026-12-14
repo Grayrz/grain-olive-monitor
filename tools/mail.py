@@ -37,15 +37,17 @@ SENT_MARK = os.path.join(ROOT, "data", ".mail-sent")
 # 北京 0:00-8:00 之间用本地日期会写成前一天。
 CST = timezone(timedelta(hours=8))
 
+# 月度数据（世行 Pink Sheet），涨跌含义是环比上月，不是周
+MONTHLY = {"us_gulf_srw"}
+
 # 展示顺序：软麦 → 杜兰 → 橄榄油，与看板一致
 ORDER_WHEAT = [
     "cbot_srw",
-    "eu_rouen_soft",
+    "fr_rouen_soft",
     "us_gulf_srw",
     "it_bologna_soft",
     "it_bologna_durum",
-    "fr_pla_durum",
-    "ca_durum",
+    "fr_lapallice_durum",
     "tmo_soft",
     "tmo_durum",
     "matif_milling",
@@ -154,7 +156,7 @@ def build_view(rows):
         out.append(
             {
                 "key": k,
-                "name": (last.get("name") or k).strip(),
+                "name": (last.get("name") or k).strip() + (" · 月度" if k in MONTHLY else ""),
                 "market": (last.get("market") or "").strip(),
                 "grade": (last.get("grade") or "").strip(),
                 "date": (last.get("date") or "").strip(),
@@ -257,7 +259,7 @@ def build_text(view, site_url, today):
         lines.append(f"· {v['name']}：{fmt_price(v['price'], v['currency'], v['unit'])}{usd}　{chg}　{v['date']}")
     lines += [
         "",
-        "涨跌为与上一次记录相比。",
+        "涨跌为与上一次记录相比；美湾软红冬麦是月度数据，其涨跌为环比上月。",
         "",
         f"完整看板（六张走势图 + 报价表 + 每日截图存档）：{site_url}",
     ]

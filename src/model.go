@@ -18,9 +18,11 @@ type Config struct {
 		WorldXlsx   string `json:"world_xlsx"`
 		EuMsZip     string `json:"eu_ms_zip"`
 		OliveXlsx   string `json:"olive_xlsx"`
+		AgriAPI     string `json:"agri_api"`
+		PinkSheet   string `json:"pink_sheet"`
 		RefreshDays int    `json:"refresh_days"`
 	} `json:"cache"`
-	Sources []Source `json:"sources"`
+	Sources   []Source `json:"sources"`
 	Downloads []struct {
 		Slug  string `json:"slug"`
 		Label string `json:"label"`
@@ -35,6 +37,7 @@ type Source struct {
 	Market      string `json:"market"`
 	Grade       string `json:"grade"`
 	Kind        string `json:"kind"`
+	Tag         string `json:"tag"` // 表格里额外的小标签，如「低流动性」
 	Symbol      string `json:"symbol"`
 	Column      string `json:"column"`
 	Currency    string `json:"currency"`
@@ -44,6 +47,8 @@ type Source struct {
 	MemberState string `json:"memberState"`
 	ProductGrp  string `json:"productGroup"`
 	MarketName  string `json:"marketName"`
+	ProductName string `json:"productName"` // agri_api 用：API 里的产品名，如 Milling wheat
+	StageName   string `json:"stageName"`   // agri_api 用：交货环节，如 Rendu Port - Delivered
 	URL         string `json:"url"`
 	ShotURL     string `json:"shot_url"`
 	ShotSlug    string `json:"shot_slug"`
@@ -112,17 +117,17 @@ func (s Source) shotPage() string {
 
 // Row 一行价格记录（字段与旧版 CSV 完全兼容）
 type Row struct {
-	Date      string
-	Key       string
-	Name      string
-	Market    string
-	Grade     string
-	Price     string
-	Currency  string
-	Unit      string
-	PriceUSD  string
-	Status    string
-	Note      string
+	Date       string
+	Key        string
+	Name       string
+	Market     string
+	Grade      string
+	Price      string
+	Currency   string
+	Unit       string
+	PriceUSD   string
+	Status     string
+	Note       string
 	Screenshot string
 	CapturedAt string
 }
