@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -257,15 +258,41 @@ func parseDMY(s string) string {
 }
 
 // agriCerealPrices 拉欧盟谷物价格 API -> {"国家|市场|产品|环节": 序列}
+//
+// 全量返回有 70MB（20 万条），但配置里只用到少数几个国家。
+// 按 memberStateCodes 过滤后能降到几 MB，下载快一个数量级。
 func agriCerealPrices(cfg *Config, force bool) (map[string][]Point, error) {
-	p := filepath.Join(cacheDir, "agri_cereal.json")
+	states := []string{}
+	seenState := map[string]bool{}
+	for _, src := range cfg.Sources {
+		if src.Kind == "agri_api" && src.MemberState != "" && !seenState[src.MemberState] {
+			seenState[src.MemberState] = true
+			states = append(states, src.MemberState)
+		}
+	}
+	tag := strings.Join(states, "-")
+	if tag == "" {
+		tag = "all"
+	}
+	p := filepath.Join(cacheDir, "agri_cereal_"+tag+".json")
 	if force || !cacheFresh(p, cfg.Cache.RefreshDays) {
-		logf("更新欧盟谷物价格 API（约 1.5MB）…")
+		logf("更新欧盟谷物价格 API（国家：%s）…", tag)
 		u := cfg.Cache.AgriAPI
 		if u == "" {
 			u = "https://api.tech.ec.europa.eu/agrifood/api/cereal/prices"
 		}
-		b, err := httpBytes(u, 5*time.Minute)
+		if len(states) > 0 {
+			q := make([]string, 0, len(states))
+			for _, st := range states {
+				q = append(q, "memberStateCodes="+url.QueryEscape(st))
+			}
+			sep := "?"
+			if strings.Contains(u, "?") {
+				sep = "&"
+			}
+			u += sep + strings.Join(q, "&")
+		}
+		b, err := httpBytes(u, 10*time.Minute)
 		if err != nil || len(b) < 200000 || !json.Valid(b) {
 			if _, statErr := os.Stat(p); statErr == nil {
 				logf("  API 下载失败，改用本地缓存继续")

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"compress/gzip"
 	"fmt"
 	"io"
 	"net/http"
@@ -92,6 +94,7 @@ func httpBytes(url string, timeout time.Duration) ([]byte, error) {
 	}
 	req.Header.Set("User-Agent", ua)
 	req.Header.Set("Accept", "*/*")
+	req.Header.Set("Accept-Encoding", "gzip")
 	req.Header.Set("Referer", "https://www.cnbc.com/")
 	c := &http.Client{Timeout: timeout}
 	resp, err := c.Do(req)
@@ -102,7 +105,23 @@ func httpBytes(url string, timeout time.Duration) ([]byte, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	return io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	// 欧盟 API 的 JSON 未压缩有 70MB，走 gzip 只要 1.4MB。
+	// 自己解压：Go 默认不会自动加 Accept-Encoding，也就不会自动解。
+	if strings.Contains(resp.Header.Get("Content-Encoding"), "gzip") && len(b) > 2 && b[0] == 0x1f && b[1] == 0x8b {
+		zr, zerr := gzip.NewReader(bytes.NewReader(b))
+		if zerr == nil {
+			if d, derr := io.ReadAll(zr); derr == nil {
+				zr.Close()
+				return d, nil
+			}
+			zr.Close()
+		}
+	}
+	return b, nil
 }
 
 // download 断点续传下载；官方站点限速严重（2MB 要 60s+），必须支持续传
