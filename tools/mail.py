@@ -426,23 +426,16 @@ def main():
         text = "[注意] 本次自动采集未正常完成，以下为上一次成功抓到的数据。\n\n" + text
     html_body = build_html(view, site_url, today, warn)
 
-    # 去重：周一主档 08:17、补偿档 11:47，周二还有一档兜底。
-    # 只要最近 3 天内发过，就认为"本周已发"，后面的档位一律跳过。
-    # 用 3 天窗口而不是"等于今天"，是为了让周二的兜底档
-    # 在周一已成功发信时也能安静跳过，不至于重复打扰。
+    # 去重：同一个自然周（周一至周日，北京时间）只发一封。
+    # 外部定时、GitHub 的三档 cron、手动运行，谁先到谁发，其余跳过。
     if os.environ.get("FORCE_SEND") != "1":
         try:
             with open(SENT_MARK, encoding="utf-8") as f:
-                last = f.read().strip()
-            if last:
-                try:
-                    gap = (today - date.fromisoformat(last)).days
-                except ValueError:
-                    gap = None
-                if gap is not None and 0 <= gap <= 3:
-                    print(f"{last} 已发过（{gap} 天前），本周不重复发送（见 data/.mail-sent）")
-                    return 0
-        except FileNotFoundError:
+                last = date.fromisoformat(f.read().strip())
+            if last.isocalendar()[:2] == today.isocalendar()[:2]:
+                print(f"本周已于 {last} 发过，不重复发送（见 data/.mail-sent）")
+                return 0
+        except (FileNotFoundError, ValueError):
             pass
 
     if os.environ.get("DRY_RUN") == "1":

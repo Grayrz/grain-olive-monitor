@@ -4,16 +4,19 @@ name: 谷物与橄榄油价格周更
 # cron 一律用 UTC。00:17 UTC = 08:17 北京，留出采集时间，
 # 采集完再等到 09:00 整发信，收件时间才是稳的。
 #
+# 主触发靠外部定时（cron-job.org，周一 08:40 北京）调用 workflow_dispatch。
+# 下面的三档 cron 只是备份（本仓库实测延迟 10 小时以上）。
+#
 # 为什么要排三档：
 #   GitHub 的定时任务在负载高时会被延迟甚至直接丢弃（官方文档明确写了），
 #   而且只排一档的话，丢一次就是整整一周没消息。
 #   主档 周一 08:17，补偿档 周一 11:47，兜底档 周二 08:07——周二那档只在
-#   "本周还没发过信" 时才真正发信（tools/mail.py 看 data/.mail-sent，3 天内的都算已发）。
+#   "本周还没发过信" 时才真正发信（tools/mail.py 看 data/.mail-sent，同一自然周内发过就算已发）。
 #
 # 时间点故意躲开整点/半点：整点是 Actions 负载最高的时候，最容易排队丢失。
 on:
   schedule:
-    - cron: "17 0 * * 1" # 主档：北京周一 08:17 触发，09:00 发信
+    - cron: "17 0 * * 1" # 备份 1：计划北京周一 08:17
     - cron: "47 3 * * 1" # 补偿：北京周一 11:47，仅在主档没发成功时补发
     - cron: "7 0 * * 2" # 兜底：北京周二 08:07，周一整档被丢时补发
   push:
@@ -99,7 +102,7 @@ jobs:
     needs: [update, deploy]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35 # 最多等 25 分钟，还要留出发信和重试时间
     steps:
       - uses: actions/checkout@v4
         with:
